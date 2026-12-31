@@ -116,13 +116,13 @@ test("E: the 1984 sentence restores buying power, not the price-to-income ratio"
   assert.match(v.blueberries, new RegExp(`${v.first.purchasingRatio.toFixed(2)}x`));
 });
 
-test("E: the dearest-month-to-own line is checked against the latest rate", () => {
+test("E: the dearest-time-to-own line is checked against the latest rate", () => {
   const ctx = historicalContext("San Diego", LIVE);
-  const line = ctx.caveats.find((c) => /dearest month to OWN/.test(c))!;
+  const line = ctx.caveats.find((c) => /dearest time to OWN/.test(c))!;
   assert.ok(line, "the line is still there");
   assert.match(line, /7\.21%/);
   assert.match(line, /December 24, 2026/);
-  assert.doesNotMatch(line, /dearest month to OWN was 2025/);
+  assert.doesNotMatch(line, /dearest time to OWN was 2025/);
 });
 
 // --- F -------------------------------------------------------------------

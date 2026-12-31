@@ -55,3 +55,10 @@ test("I1: the history section opens by saying how far its county data runs", () 
   assert.match(index, /id="dataThrough"[\s\S]{0,200}id="history"/);
   assert.match(app, /\$\("dataThrough"\)\.textContent/);
 });
+
+test("quarter and year averages are not called months, and no unmeasured superlative about a second income", () => {
+  for (const text of [app, read("lib/history.ts")]) {
+    assert.doesNotMatch(text, /dearest month to (BUY|OWN)|last month the math worked|last month it worked|that month's rate|each month's rate/i);
+  }
+  assert.doesNotMatch(app, /more than anything you can control/);
+});

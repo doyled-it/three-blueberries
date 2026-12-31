@@ -606,7 +606,7 @@ function renderCohort(input: ScenarioInput): void {
 
   $("cohortNotes").innerHTML = [
     `After ${c.yearsHeld.toFixed(0)} years they've captured ${money(c.equityGained)} in appreciation, which becomes the down payment on the next house. This is how repeat buyers outbid you. The median repeat buyer is 62 and arrives with equity, not salary.`,
-    `A second income moves this more than anything you can control. In NAR's 2026 Profile of Home Buyers and Sellers, 47% of first-time buyers were married couples.`,
+    `A second income raises what a household can borrow. In NAR's 2026 Profile of Home Buyers and Sellers, 47% of first-time buyers were married couples.`,
     `Prop 13 is why the gap persists. Their assessed value can rise at most 2% a year whatever the house is worth; yours resets to what you pay, the day you pay it.`,
   ]
     .map((n) => `<li>${n}</li>`)
@@ -685,7 +685,7 @@ function renderHistory(county: CaCounty, anchorPrice: number): void {
       })}
     </div>
     <div class="chart-block">
-      <h4>What it cost you per month <span class="chart-sub">20% down, 30-year fixed, at that month's rate</span></h4>
+      <h4>What it cost you per month <span class="chart-sub">20% down, 30-year fixed, at that period's average rate</span></h4>
       ${renderChart({
         points: paymentPoints,
         color: SERIES_PAYMENT,
@@ -698,7 +698,7 @@ function renderHistory(county: CaCounty, anchorPrice: number): void {
           { month: ctx.extremes.cheapest.month, label: `cheapest to own` },
           { month: ctx.extremes.priciest.month, label: `dearest to own` },
         ],
-        description: `Monthly principal and interest on the same ${ctx.place} home, at each month's rate.`,
+        description: `Monthly principal and interest on the same ${ctx.place} home, at each period's average rate.`,
       })}
     </div>
     <div class="stats">
@@ -1247,7 +1247,7 @@ function renderBuyingPower(county: CaCounty): void {
   lastBuyingPowerCounty = county;
   // Over four decades a nominal chart is dominated by inflation, which makes both
   // lines look like they exploded and hides what actually changed. Real dollars
-  // are the default. The ratio and "last month it worked" are inflation-neutral,
+  // are the default. The ratio and "last time it worked" are inflation-neutral,
   // so no headline figure moves either way.
   const inTodaysDollars = $<HTMLInputElement>("realDollars").checked;
 
@@ -1274,7 +1274,7 @@ function renderBuyingPower(county: CaCounty): void {
     format: compact,
     shadeGap: true,
     markers: v.lastAffordableMonth
-      ? [{ seriesKey: "price", month: v.lastAffordableMonth, label: "last month it worked" }]
+      ? [{ seriesKey: "price", month: v.lastAffordableMonth, label: "last time it worked" }]
       : [],
     description:
       `What one ${historyFor(county).place} house cost from ${longMonth(series[0]!.month)} to ` +
@@ -1317,13 +1317,13 @@ function renderBuyingPower(county: CaCounty): void {
   $("buyingPowerHeadline").className = `verdict ${v.powerLost > 0 ? "verdict--no" : "verdict--yes"}`;
 
   // In 34 counties a median statewide income still clears the local price, so
-  // the last affordable month is the current one. "The last month the math
+  // the last affordable month is the current one. "The last time the math
   // worked: March 2026" reads as an obituary for something that is still alive.
   const stillWorks = v.lastAffordableMonth === v.latest.month;
 
   $("buyingPower").innerHTML = `
     <div class="stat stat--wide">
-      <span class="stat__label">${stillWorks ? "The math still works here" : "The last month the math worked"}</span>
+      <span class="stat__label">${stillWorks ? "The math still works here" : "The last time the math worked"}</span>
       <span class="stat__value">${
         stillWorks ? `as of ${longMonth(v.latest.month)}` : v.lastAffordableMonth ? longMonth(v.lastAffordableMonth) : "never"
       }</span>

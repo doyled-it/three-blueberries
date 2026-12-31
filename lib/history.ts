@@ -55,7 +55,7 @@ export interface MonthPoint {
  * index scaled by a typical value, so they describe ONE representative house
  * through time, not the median listing in each year. And every ratio the panel
  * reports divides the anchor out, so it is unaffected by this number. Only the
- * dollar axis and "the last month the math worked" move.
+ * dollar axis and "the last time the math worked" move.
  */
 export const DEFAULT_ANCHOR_PRICE = historyFor(DEFAULT_COUNTY).anchorPrice;
 
@@ -609,7 +609,7 @@ export function historicalContext(county: CaCounty = DEFAULT_COUNTY, latestRate?
   const dearestPayment = extremes.priciest;
   // The record ends at its last data period. At the latest published rate the
   // same house can cost more a month than any period on it, which is what the
-  // "dearest month to OWN" line has to say beside the record's own answer.
+  // "dearest time to OWN" line has to say beside the record's own answer.
   const lastPeriod = series[series.length - 1]!;
   const atLatest = latestRate ? monthlyPayment(lastPeriod.price * 0.8, latestRate.rate, 30) : null;
   const latestClause =
@@ -621,8 +621,8 @@ export function historicalContext(county: CaCounty = DEFAULT_COUNTY, latestRate?
   const priceNotPayment =
     dearestPrice.month === dearestPayment.month
       ? `Price is not payment. The rate decides as much as the sticker does, and a decline that arrives with rate cuts is worth far less than the same decline at today's rate.`
-      : `Price is not payment. ${place}'s dearest month to BUY in the record was ${dearestPrice.month.slice(0, 4)} at ` +
-        `${money(dearestPrice.price)}, but its dearest month to OWN in the record was ${dearestPayment.month.slice(0, 4)}: the same ` +
+      : `Price is not payment. ${place}'s dearest time to BUY in the record was ${dearestPrice.month.slice(0, 4)} at ` +
+        `${money(dearestPrice.price)}, but its dearest time to OWN in the record was ${dearestPayment.month.slice(0, 4)}: the same ` +
         `house at ${money(dearestPayment.price)} and ${(dearestPayment.rate * 100).toFixed(2)}%, not ` +
         `${(dearestPrice.rate * 100).toFixed(2)}%.${latestClause} And recessions that push prices down are also when the Fed has tended to cut rates.`;
 
