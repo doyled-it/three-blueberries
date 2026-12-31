@@ -1,9 +1,10 @@
+import { AFFORDABILITY_EFFORT } from "../lib/buying-power.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { burdenSeries, crashSignals, leadingIndicators, worstTimeToBuy } from "../lib/signals.ts";
+import { burdenSeries, crashSignals, leadingIndicators, longMonth, worstTimeToBuy } from "../lib/signals.ts";
 import { crashPresets, findDrawdowns } from "../lib/history.ts";
-import { CA_MEDIAN_INCOME, NEW_HOME_SUPPLY } from "../lib/data/signals.ts";
+import { CA_MEDIAN_INCOME, MORTGAGE_DELINQUENCY, NEW_HOME_SUPPLY } from "../lib/data/signals.ts";
 import { CA_COUNTIES } from "../lib/data/ca-loan-limits.ts";
 
 test("the burden series is complete and plausible", () => {
@@ -68,16 +69,11 @@ test("signal readings carry both a 2006 and a 2009 comparison", () => {
   }
 });
 
-test("the dashboard is not one-sided. It carries both bearish and bullish reads", () => {
+test("the dashboard reads each signal against its own record, not as a direction", () => {
   const { readings } = crashSignals();
-  assert.ok(
-    readings.some((r) => r.lean === "bearish"),
-    "valuation signals are stretched and should say so"
-  );
-  assert.ok(
-    readings.some((r) => r.lean === "bullish"),
-    "credit and employment argue against a crash and must not be omitted"
-  );
+  const levels = new Set(readings.map((r) => r.level));
+  assert.ok(levels.size >= 2, "a dashboard whose every card reads the same is not reading anything");
+  for (const r of readings) assert.ok(["high", "typical", "low"].includes(r.level), r.key);
 });
 
 test("REGRESSION: the new-home supply signal ships its new-construction caveat", () => {
@@ -89,11 +85,10 @@ test("REGRESSION: the new-home supply signal ships its new-construction caveat",
   assert.match(supply.caveat, /existing-home supply/i);
 });
 
-test("delinquency is flagged bullish, it is the strongest not-2008 argument", () => {
+test("delinquency is far below its crisis level, and its level is read from its own record", () => {
   const d = crashSignals().readings.find((r) => r.key === "delinquency")!;
-  assert.equal(d.lean, "bullish");
+  assert.ok(["high", "typical", "low"].includes(d.level));
   assert.ok(d.now! < d.at2009Trough! / 2, "delinquency should be far below crisis levels");
-  assert.match(d.reading, /forced sellers/i);
 });
 
 test("correlations report an honest effective sample, not the inflated one", () => {
@@ -181,10 +176,11 @@ test("preset copy never claims a decline count the county does not have", () => 
   }
 });
 
-test("the recession scenario cites a real published forecast rather than a round number", () => {
+test("the recession scenario is labelled a scenario and attributes its depth to no outside forecaster", () => {
   const r = crashPresets().find((p) => p.id === "recession")!;
-  assert.match(r.basis, /Moody's/);
-  assert.ok(r.depthPercent >= 15 && r.depthPercent <= 20, "should sit in the published 15-20% band");
+  assert.doesNotMatch(r.basis, /Moody|consensus|forecasters?\b/i, "no attribution we cannot cite");
+  assert.match(r.basis, /plausible bear case/i);
+  assert.ok(r.depthPercent >= 15 && r.depthPercent <= 20, "should sit in the 15-20% band");
 });
 
 // The basis used to quote "74 months, twice as long as 2006-09". San Diego's own
@@ -240,4 +236,113 @@ test("the decline implied by the 2009 trough is the same whatever the anchor", (
     return 1 - r.at2009Trough! / r.now!;
   };
   assert.ok(Math.abs(decline(600_000) - decline(1_800_000)) < 1e-9);
+});
+
+// The summary used to print "Valuation says stretched; credit says stable ...
+// argues for a grind, not a break" at every county, including 54 counties whose
+// payment-to-income sits more than 5% below its own peak.
+test("the signals summary gives the figure and the peak, and draws no stretched verdict", () => {
+  for (const county of CA_COUNTIES) {
+    const s = crashSignals(county);
+    const pay = s.readings.find((r) => r.key === "paymentToIncome")!;
+    assert.doesNotMatch(s.summary, /stretched|valuation (says|is here)/i, county);
+    assert.ok(s.summary.includes(`was ${pay.now!.toFixed(1)}%`), `${county}: ${s.summary}`);
+    assert.ok(s.summary.includes(`against ${pay.at2006Peak!.toFixed(1)}% at its ${s.peakMonth.slice(0, 4)} peak`), county);
+  }
+});
+
+test("the signals summary and delinquency reading carry the date of the delinquency data", () => {
+  const last = MORTGAGE_DELINQUENCY[MORTGAGE_DELINQUENCY.length - 1]![0];
+  const label = longMonth(last);
+  const s = crashSignals();
+  assert.ok(s.summary.includes(label), `summary should name ${label}`);
+  const delinq = s.readings.find((r) => r.key === "delinquency")!;
+  assert.ok(delinq.reading.includes(label), `delinquency reading should name ${label}`);
+});
+
+test("no hardcoded existing-home supply figure and no untested 'preceded declines' claim", () => {
+  const s = crashSignals();
+  const supply = s.readings.find((r) => r.key === "supply")!;
+  assert.doesNotMatch(supply.caveat ?? "", /4\.6 months/);
+  const pay = s.readings.find((r) => r.key === "paymentToIncome")!;
+  assert.doesNotMatch(pay.reading, /preceded/i);
+  assert.match(pay.reading, /not tested/i);
+});
+
+const MEDIAN_DELINQUENCY = [...MORTGAGE_DELINQUENCY.map((r) => r[1])].sort((a, b) => a - b)[
+  Math.floor(MORTGAGE_DELINQUENCY.length / 2)
+]!;
+
+test("no county's summary draws a conclusion the panel cannot test", () => {
+  for (const county of CA_COUNTIES) {
+    const { summary } = crashSignals(county);
+    assert.doesNotMatch(summary, /neither signal|grind|recession would|missing trigger|signals are present/i, county);
+  }
+});
+
+// The income series ends in 2024; a county whose prices stop earlier uses that year's income.
+const incomeYear = (summary: string) => Math.min(2024, Number(/Valuation: payment-to-income was [\d.]+% in (?:the quarter ending \w+ )?(\d{4})/.exec(summary)![1]));
+
+test("every summary states the county's payment share, and judges it only above the site's threshold", () => {
+  let above = 0;
+  let below = 0;
+  for (const county of CA_COUNTIES) {
+    const { summary, readings } = crashSignals(county);
+    const pay = readings.find((r) => r.key === "paymentToIncome")!;
+    const share = pay.now! / 100;
+    assert.ok(
+      summary.includes(`${Math.round(pay.now!)}% of California's median household income in ${incomeYear(summary)}.`),
+      `${county}: ${summary}`
+    );
+    if (share > AFFORDABILITY_EFFORT) {
+      above++;
+      assert.match(summary, /above the 30% rule of thumb/, county);
+    } else {
+      below++;
+      assert.doesNotMatch(summary, /rule of thumb|affordable/, county);
+    }
+    assert.doesNotMatch(summary, /not the same as affordable/, county);
+  }
+  assert.ok(above > 0 && below > 0, `both cases must exist: ${above} above, ${below} not`);
+});
+
+test("new-home supply is reported as a national, dated figure, with no verdict attached", () => {
+  let other = 0;
+  let rest = 0;
+  for (const county of CA_COUNTIES) {
+    const { summary, readings, peakMonth } = crashSignals(county);
+    const supply = readings.find((r) => r.key === "supply")!;
+    const now = supply.now!.toFixed(1);
+    const then = supply.at2006Peak!.toFixed(1);
+    const year = peakMonth.slice(0, 4);
+    assert.match(summary, /new-home supply/i, county);
+    assert.match(summary, /eras are not directly comparable/, county);
+    assert.doesNotMatch(summary, /points the other way|also above/, county);
+    if (supply.now! > supply.at2006Peak! * 1.05) {
+      other++;
+      assert.match(
+        summary,
+        new RegExp(`National new-home supply is above its peak-year level: ${now} months in [A-Z][a-z]+ \\d{4}, against ${then} at the ${year} peak`),
+        `${county}: ${summary}`
+      );
+    } else {
+      rest++;
+      assert.match(
+        summary,
+        new RegExp(`National new-home supply was ${now} months in [A-Z][a-z]+ \\d{4}, (about level with|below) the ${then} at the ${year} peak`),
+        `${county}: ${summary}`
+      );
+    }
+  }
+  assert.ok(other > 0 && rest > 0, `both cases must exist: ${other} above, ${rest} not`);
+});
+
+test("the delinquency reading says calm credit did not warn of the last decline, where that is so", () => {
+  for (const county of CA_COUNTIES) {
+    const d = crashSignals(county).readings.find((r) => r.key === "delinquency")!;
+    assert.doesNotMatch(d.reading, /strongest argument|2008/i, county);
+    const calmThen = d.at2006Peak! < d.now! || d.at2006Peak! <= MEDIAN_DELINQUENCY;
+    if (calmThen) assert.match(d.reading, /did not warn of the last decline/, `${county}: ${d.reading}`);
+    else assert.doesNotMatch(d.reading, /did not warn/, `${county}: ${d.reading}`);
+  }
 });

@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { evaluateScenario } from "../lib/mortgage.ts";
-import { CONFORMING_BASELINE, conformingLimitFor } from "../lib/data/ca-loan-limits.ts";
+import { CONFORMING_BASELINE_BY_YEAR, conformingLimitFor as conformingLimitInYear } from "../lib/data/ca-loan-limits.ts";
+
+// These tests pin 2026 figures: ask for 2026 explicitly.
+const conformingLimitFor = (county: Parameters<typeof conformingLimitInYear>[0]) => conformingLimitInYear(county, 2026);
 import type { ScenarioInput } from "../lib/types.ts";
 
 /** A realistic San Diego baseline. Individual tests override what they care about. */
@@ -14,6 +17,7 @@ function scenario(overrides: Partial<ScenarioInput> = {}): ScenarioInput {
     termYears: 30,
     interestRate: 0.0666,
     creditScore: 760,
+    asOf: "2026-12-31",
     county: "San Diego",
     claimHomeownersExemption: true,
     hoaMonthly: 0,
@@ -98,7 +102,7 @@ test("every scenario warns about the supplemental tax bill", () => {
 
 test("a zero Mello-Roos entry is flagged as unverified rather than treated as fact", () => {
   const result = evaluateScenario(scenario());
-  assert.match(lineFor(result, "melloRoos").warning ?? "", /invisible on Zillow/i);
+  assert.match(lineFor(result, "melloRoos").warning ?? "", /often left off listings/i);
 });
 
 // --- VA --------------------------------------------------------------------
@@ -184,7 +188,7 @@ test("FHA under 10% down means MIP for the life of the loan", () => {
   const result = evaluateScenario(scenario({ loanType: "fha", downPayment: { kind: "percent", value: 0.035 } }));
   const mip = lineFor(result, "mortgageInsurance");
   assert.match(mip.basis, /life of the loan/i);
-  assert.match(mip.warning ?? "", /never goes away/i);
+  assert.match(mip.warning ?? "", /runs for the whole loan/i);
 });
 
 test("FHA at 10% down escapes MIP after 11 years", () => {
@@ -204,7 +208,7 @@ test("FHA MIP steps up for loans above the conforming baseline", () => {
       downPayment: { kind: "percent", value: 0.035 },
     })
   );
-  assert.ok(large.loan.baseLoanAmount > CONFORMING_BASELINE);
+  assert.ok(large.loan.baseLoanAmount > CONFORMING_BASELINE_BY_YEAR[2026]);
   const rateOf = (r: typeof small) => lineFor(r, "mortgageInsurance").annual / r.loan.totalLoanAmount;
   assert.ok(rateOf(large) > rateOf(small), "above-baseline FHA loans pay a higher annual MIP rate");
 });

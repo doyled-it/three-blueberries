@@ -9,8 +9,8 @@ Context for any future session working on this project. Read this first.
 A California home-buying calculator that refuses to lie by omission.
 
 The name is the boomer-housing meme: a house for a firm handshake and three blueberries.
-The premise is that every mortgage calculator on the internet is a lead-capture form built
-by someone who wants to sell you a loan, and all of them leave things out, Mello-Roos,
+The premise is that a mortgage calculator run as a lead form wants to sell you a loan,
+and that many calculators leave things out: Mello-Roos,
 the supplemental tax bill, what insurance actually costs in California now, the fact that
 FHA mortgage insurance never goes away, the difference between what a lender counts and
 what actually leaves your bank account.
@@ -74,15 +74,17 @@ lib/                    the engine, pure TypeScript, no DOM, no I/O
   affordability.ts      the engine run backwards (binary search on price)
   recommendation.ts     the "should you buy it" answer: three gates, one verdict
   scenario-bridge.ts    THE ONLY join between a scenario and rent-vs-buy. See below.
+  limit-year.ts         THE ONE PLACE that maps a date to a limit year (2026 or 2027). See below.
   data/
     sources.ts          THE CITATION REGISTRY, every number traces here
-    ca-loan-limits.ts   GENERATED from FHFA. Do not hand-edit.
+    ca-loan-limits.ts   GENERATED from FHFA, one table per year. Do not hand-edit.
     programs.ts         VA funding fee, FHA MIP, PMI bands, DTI ceilings, residual income
     ca-property.ts      Prop 13, county tax rates, insurance + closing cost defaults
     ca-rent-cap.ts      AB 1482 by CPI region, because the cap is not one number
     ca-insurance.ts     GENERATED. FAIR Plan premium and penetration by county
     ca-fha-limits.ts    GENERATED from HUD CHUMS. NOT the conforming limits, see below
     federal-tax.ts      standard deduction by filing status, SALT cap and its phase-out
+    income-tax.ts       federal brackets by year, California schedule and standard deduction
   county-scope.ts       what the county selector does NOT change, said out loud
   insurance.ts          the county FAIR Plan reality check on the premium line
 src/
@@ -94,9 +96,9 @@ src/
 worker/index.ts         /api/rates (FRED, KV-cached) + static asset passthrough
 tests/                  node --test, TypeScript run natively via type stripping
 scripts/
-  fetch-loan-limits.mjs regenerates ca-loan-limits.ts from FHFA's CSV
+  fetch-loan-limits.mjs regenerates ca-loan-limits.ts from FHFA's CSVs, every year at once
   fetch_fair_plan.py    regenerates ca-insurance.ts from FAIR Plan PDFs + DOF E-5
-  fetch_fha_limits.py   regenerates ca-fha-limits.ts from HUD's CHUMS master file
+  fetch_fha_limits.py   regenerates ca-fha-limits.ts from HUD's CHUMS master files, every year
   fetch_fonts.py        downloads the two typefaces so nothing is loaded from Google
   fetch_history.py      regenerates history.ts: 58 counties from FHFA + Zillow + Census
   build-client.mjs      esbuild bundle
@@ -109,7 +111,7 @@ scripts/
 
 ```
 npm run dev        eleventy serve on :8080 (no /api. The rate fetch falls back)
-npm test           304 tests, no watch mode needed, under a second
+npm test           the whole suite, no watch mode needed
 npm run typecheck  app tsconfig + separate worker tsconfig
 npm run build      bundle client, build site
 node scripts/demo.ts   print full worked scenarios. The fastest sanity check
@@ -132,7 +134,7 @@ The worker needs its own tsconfig because `@cloudflare/workers-types` conflicts 
 The engine returns **two totals**, and the gap between them is the whole product:
 
 - `lenderMonthlyTotal`: P&I + tax + insurance + MI + HOA + Mello-Roos. What underwriting
-  counts, and what every other calculator shows you.
+  counts.
 - `trueMonthlyTotal`, the above plus the maintenance reserve. What actually leaves your account.
 
 `LENDER_COUNTED_KEYS` in `mortgage.ts` is what draws that line. Anything added to the model
@@ -149,7 +151,7 @@ reached. **If you can't write that sentence, don't ship the number.** The UI ren
 
 - **Mello-Roos is modeled as its own line, never folded into the tax rate.** County rates in
   `ca-property.ts` are ad valorem only. Folding CFD into the rate would double-count and
-  would hide the single most invisible cost in California new construction.
+  would hide a cost that is easy to miss in California new construction.
 - **LTV is measured on the base loan against purchase price**, before any financed UFMIP or
   VA funding fee. That's how mortgage insurance is actually priced; rolling the fee in does
   not push you into a worse MI band.
@@ -157,12 +159,14 @@ reached. **If you can't write that sentence, don't ship the number.** The UI ren
   That's what the Homeowners Protection Act actually says, and buyers routinely believe otherwise.
 - **FHA MIP duration turns on the down payment, not on equity.** Under 10% down means life of
   loan with no equity exit. This gets a `warning`, not just a note.
-- **VA gets the residual income test, not just DTI, and residual income GOVERNS.** California is
-  in the West region, which has the highest minimums in the country. VA's 41% DTI is a guideline
-  with no cap behind it. For a long time the engine reported the residual test and then enforced
-  41% as a gate anyway, so a borrower at 45.2% DTI with $4,091 residual against a $990 requirement
-  was failed and told they needed more income than they earn. `Qualification.passesDti` is now the
-  loan's ACTUAL qualifying test and `dtiIsGuideline` says when the ratio is advisory.
+- **VA has two standards, a 41% DTI ratio and residual income** (38 CFR 36.4340(c) to (e)).
+  Ordinarily both must be met, and missing one does not disqualify. Residual income missed on a
+  ratio that meets 41% is "Only if"; both missed is "No". The ratio is rounded to the nearest
+  whole percent first, so compare with 41% only through `vaRatioMeetsStandard`. California is in
+  the West region, which has the highest residual minimums. For a long time the engine enforced
+  41% as a gate on its own, so a borrower at 45.2% DTI with $4,091 residual against a $990
+  requirement was failed and told they needed more income than they earn. The 60% line is the
+  page's own, and `dtiIsGuideline` says when the ratio is advisory.
 - **The affordability search is a binary search**, because price feeds back into tax, insurance,
   PMI band, and the jumbo threshold. There's no closed form.
 - **Known limitation:** the affordability search does not apply a jumbo rate premium when the
@@ -174,9 +178,33 @@ reached. **If you can't write that sentence, don't ship the number.** The UI ren
   county limits, in `lib/data/ca-fha-limits.ts`, generated from HUD's CHUMS master file. Both
   agencies set a county at 115% of area median sale price capped at 150% of the conforming
   baseline, but FHFA floors at the baseline and FHA floors at 65% of it, so below the ceiling the
-  two diverge hard: **Stanislaus is $832,750 conforming and $545,100 FHA.** `LoanFacts` carries
-  both `conformingLimit` and `fhaLimit` on every scenario so the FHA branch can never reach for
-  the wrong one again.
+  two diverge hard: **in 2026 Stanislaus is $832,750 conforming and $545,100 FHA; in 2027 it is
+  $855,400 conforming and $556,010 FHA.** `LoanFacts` carries both `conformingLimit` and
+  `fhaLimit` on every scenario so the FHA branch can never reach for the wrong one again.
+- **The limit year follows the date, in one place.** `lib/limit-year.ts` `limitYearFor(date)`
+  turns a `YYYY-MM-DD` into a year: 2026 through 2026-12-31, 2027 from 2027-01-01, and 2027 after
+  that with `newerMayExist` set, which adds a warning that newer limits may exist than the ones
+  the page has. `ScenarioInput.asOf` is that date. The browser passes the visitor's local day
+  (`localIsoDate(new Date())` in `src/client/app.ts`), tests pass an explicit one, and nothing in
+  `lib/` reads the clock. Both tables hold every year, so the static site needs no redeploy on
+  1 January. `LoanFacts` carries `limitYear`, `fhaFloor`, `fhaCeiling` and `nextYear` (the next
+  year's published limits for the county while the date is still in the current year). A 2026
+  warning about a loan over its 2026 limit but within the 2027 one says what the limit becomes
+  on 1 January 2027. FHFA's wording: the new limit "takes effect on January 1 of the following
+  year". HUD's wording: "effective for FHA case numbers assigned on or after January 1, 2027".
+  Static pages (`method.njk`, metadata) name the year of every limit or show both, because they
+  are built once. `tests/limit-year.test.ts` pins both sides of the changeover.
+- **A new year is a data refresh plus one line each.** Add the year's baseline and ceiling to
+  `ANNOUNCED` in `scripts/fetch-loan-limits.mjs` and its floor and ceiling to `YEARS` in
+  `scripts/fetch_fha_limits.py` (both from the agency announcements, never from memory), then run
+  `npm run data:loan-limits` and `npm run data:fha-limits`. Each generator refuses to write unless
+  its parse reconciles with those announced figures. Add the year's sources to `sources.ts`.
+  The FHA annual MIP size threshold is its own constant, `FHA_MIP_LOAN_THRESHOLD`, not a loan limit.
+- **Tax relief is tax without the house minus tax with it**, federal and California each from
+  their own rules (`lib/data/income-tax.ts`, `lib/data/federal-tax.ts`), never one marginal rate.
+  When the IRS or FTB publishes a new year, add its table and sources; the California table is
+  labelled with its own year (`CALIFORNIA_SCHEDULE_YEAR`). The waiting panel runs both purchases
+  through `compareRentVsBuy`, so the two panels cannot disagree about what owning costs.
 - **The supplemental tax bill warning fires on every scenario.** It is not modeled numerically
   because that requires the seller's old assessed value, which we don't have. Do not fake it.
 
@@ -350,7 +378,7 @@ The county selector is at the top of the form, so everything reachable from it h
 county-aware, and `tests/counties.test.ts` runs all 58 through the engine, the affordability
 search and the whole rent-versus-buy surface.
 
-**Follows the county:** the conforming loan limit (FHFA, all 58), the property tax rate (24
+**Follows the county:** the conforming loan limit (FHFA, all 58, for the year the date selects), the property tax rate (24
 real ones, 34 on a statewide fallback that warns it is one), the AB 1482 rent ceiling (five CPI
 regions, not one number), and everything downstream of those.
 
@@ -398,19 +426,21 @@ Two related rules the bridge enforces:
 
 | What                   | Source                               | Refresh                                              |
 | ---------------------- | ------------------------------------ | ---------------------------------------------------- |
-| Conforming loan limits | FHFA county CSV                      | `npm run data:loan-limits`, annually each November   |
+| Conforming loan limits | FHFA county CSV, one per year        | `npm run data:loan-limits`, annually each November   |
 | Mortgage rates         | FRED `MORTGAGE30US` / `MORTGAGE15US` | live, KV-cached 12h                                  |
-| FHA MIP                | HUD Mortgagee Letter 2023-05         | still in force; threshold tracks conforming baseline |
+| FHA MIP                | HUD Mortgagee Letter 2023-05         | still in force; $726,200 threshold from HUD 4000.1 App. 1.0 |
 | VA funding fee         | va.gov                               | check annually                                       |
-| VA residual income     | VA Lender's Handbook M26-7 ch.4      | rarely changes                                       |
+| VA residual income     | 38 CFR 36.4340(e)                    | rarely changes                                       |
 | County tax rates       | hand-curated estimates               | flagged `estimate`; users should override            |
 | Insurance premium      | market survey                        | flagged `estimate`, STATEWIDE; volatile, warn loudly |
 | FAIR Plan by county    | cfpnet.com quarterly ZIP reports     | `npm run data:insurance`, quarterly                  |
 | FHA county limits      | HUD CHUMS `cy<YEAR>-forward-limits`  | `npm run data:fha-limits`, annually each December   |
 | AB 1482 rent caps      | BLS regional CPI / DIR state CPI     | every May, effective each 1 August                   |
 
-FHFA renames their CSV every year. `scripts/fetch-loan-limits.mjs` has `YEAR` at the top and
-refuses to write the file if it doesn't find exactly 58 California counties.
+FHFA moves their CSV, so take the link from the landing page. `scripts/fetch-loan-limits.mjs` has
+`ANNOUNCED` (one entry per year) at the top and refuses to write the file if it doesn't find exactly
+58 California counties per year, or if the lowest and highest county do not equal the announced
+baseline and ceiling.
 
 Secrets are never in `wrangler.toml`. `npx wrangler secret put FRED_API_KEY`
 (free key: https://fredaccount.stlouisfed.org/apikeys).
@@ -453,6 +483,16 @@ visitor's IP, user agent and referrer to an ad company on every view, under a fo
 `<script src>`, `<img src>` or CSS `url()` may point at another origin. **Do not add an analytics
 snippet, a CDN script, or a font link to get around a build problem.** The test will fail, and it
 is meant to.
+
+**The markup alone does not keep that promise.** Cloudflare rewrites HTML at the edge: it added
+its Web Analytics beacon and bot-detection scripts to the live page. `src/_headers` stops it,
+with `Cache-Control: no-transform` on every HTML page (add new pages there) and a CSP that only
+allows this origin. `no-transform` also switches off edge compression, so it is not set on assets.
+`tests/headers.test.ts` pins both. Network Error Logging is a zone setting in the dashboard and
+cannot be controlled from the repo.
+
+**A scenario link carries its values after the `#`**, which the browser does not send. Never put
+a form value in the query or in a request.
 
 ### Charts
 
@@ -541,7 +581,8 @@ else does.
 
 ## 7a. Licensing
 
-**AGPL-3.0-only**, in `LICENSE`, fetched verbatim from gnu.org. Chosen over GPL because
+**AGPL-3.0-only with the Commons Clause**, in `LICENSE`. The Commons Clause forbids selling,
+so the project is source-available: never call it open source. AGPL chosen over GPL because
 almost nobody distributes a web app: they run it on a server and hand you HTML, which plain
 GPL says nothing about. AGPL section 13 is the clause that reaches a modified version running
 as a website.

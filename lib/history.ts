@@ -15,15 +15,21 @@
  * here is history, not prediction, and the UI says so.
  */
 
-import { monthlyPayment } from "./amortization.ts";
-import { DEFAULT_COUNTY, historyFor, type CountyHistory, type HistoryRow } from "./data/history.ts";
+import { balanceAfter, monthlyPayment } from "./amortization.ts";
+import { MORTGAGE_DELINQUENCY } from "./data/signals.ts";
+import { DEFAULT_COUNTY, historyFor, yearsBetween, type CountyHistory, type HistoryRow } from "./data/history.ts";
 import type { CaCounty } from "./data/ca-loan-limits.ts";
+import { LATEST_RATE_ESTIMATE, latestRateLabel, type LatestRate } from "./latest-rate.ts";
+import { evaluateScenario } from "./mortgage.ts";
+import { bridgeScenario, type MarketAssumptions } from "./scenario-bridge.ts";
+import { compareRentVsBuy } from "./rent-vs-buy.ts";
+import type { ScenarioInput } from "./types.ts";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
 /** n rows span n-1 steps, not n. Counting rows overstated every record by a period. */
-const yearsOfData = (rowCount: number, stepMonths: number): number =>
-  Math.round(((rowCount - 1) * stepMonths) / 12);
+const yearsOfData = (rows: ReadonlyArray<readonly [string, ...unknown[]]>): number =>
+  Math.round(yearsBetween(rows[0]![0], rows[rows.length - 1]![0]));
 
 export interface MonthPoint {
   month: string;
@@ -49,7 +55,7 @@ export interface MonthPoint {
  * index scaled by a typical value, so they describe ONE representative house
  * through time, not the median listing in each year. And every ratio the panel
  * reports divides the anchor out, so it is unaffected by this number. Only the
- * dollar axis and "the last month the math worked" move.
+ * dollar axis and "the last time the math worked" move.
  */
 export const DEFAULT_ANCHOR_PRICE = historyFor(DEFAULT_COUNTY).anchorPrice;
 
@@ -238,196 +244,269 @@ export function paymentExtremes(county: CaCounty = DEFAULT_COUNTY, anchorPrice?:
 // ---------------------------------------------------------------------------
 
 export interface WaitScenarioInput {
-  /** What the house costs today. */
-  priceNow: number;
-  /** Today's rate, as a decimal. */
-  rateNow: number;
-  downPercent: number;
   /** How far prices fall, as a positive percent. 20 means a 20% drop. */
   crashDepthPercent: number;
-  /** How many months until the bottom. */
+  /** How many months until the bottom, which is also when you buy. */
   monthsToBottom: number;
   /** The rate you expect at the bottom, as a decimal. */
   rateAtBottom: number;
-  /** What you pay in rent each month while you wait. */
-  monthlyRent: number;
-  /** Extra you'd save each month while renting, added to the down payment. */
-  monthlySavings: number;
-  /** Effective property tax rate, for the Prop 13 comparison. */
-  propertyTaxRate: number;
+}
+
+/** 123 months as "10 years 3 months". */
+export function yearsAndMonths(totalMonths: number): string {
+  const y = Math.floor(totalMonths / 12);
+  const m = Math.round(totalMonths - y * 12);
+  const part = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  return [y > 0 ? part(y, "year") : "", m > 0 || y === 0 ? part(m, "month") : ""].filter(Boolean).join(" ");
+}
+
+/** What the waiting comparison totals up after the purchase, in months. */
+export const WAIT_MONTHS_AFTER_PURCHASE = 60;
+
+interface WaitPurchase {
+  price: number;
+  down: number;
+  loan: number;
+  closingCosts: number;
+  /** Principal, interest, property tax, insurance and any mortgage insurance: what leaves the account. */
+  monthlyPayment: number;
+  /** Interest, property tax, insurance, upkeep and any HOA, less tax relief. Principal is not a cost. */
+  monthlyOwnershipCost: number;
+  /** First-year property tax. */
+  propertyTax: number;
+  /** Mortgage insurance in the first year, per month. Zero when there is none. */
+  mortgageInsuranceMonthly: number;
+  /** HOA dues per month, as entered. */
+  hoaMonthly: number;
 }
 
 export interface WaitScenarioResult {
-  buyNow: {
-    price: number;
-    down: number;
-    loan: number;
-    principalAndInterest: number;
-    propertyTax: number;
-    total: number;
-  };
-  buyLater: {
-    price: number;
-    down: number;
-    loan: number;
-    principalAndInterest: number;
-    propertyTax: number;
-    total: number;
-  };
-  /** Positive means waiting is cheaper each month. */
-  monthlySaving: number;
+  buyNow: WaitPurchase;
+  buyLater: WaitPurchase;
   /** Permanent annual property tax advantage from a lower Prop 13 basis. */
   propTaxSavingAnnual: number;
-  /** Total rent paid while waiting. */
+  /** Rent paid from today to the bottom. */
   rentPaidWhileWaiting: number;
-  /** Equity you'd have built by then if you bought now instead. */
-  equityBuiltIfBuyingNow: number;
-  /** Paper loss if you buy now and prices fall as specified. */
+  /** What the house loses if you buy now and prices fall as specified. */
   paperLossIfBuyingNow: number;
-  /** Months of the monthly saving needed to repay the rent you spent waiting. */
-  breakevenMonths: number | null;
+  /** Dollars waiting is ahead of buying now (negative means behind) when you buy at the bottom. */
+  positionAtBottom: number;
+  /** The same, `horizonMonths` from today. */
+  positionAtHorizon: number;
+  horizonMonths: number;
+  /** The same comparison if prices do not fall but keep rising at the assumed appreciation, at today's rate. */
+  ifPricesKeepRising: { positionAtHorizon: number; appreciation: number };
+  /** Month by month, from today to the horizon. */
+  path: WaitingPoint[];
   verdict: string;
+  /** The return on spare cash these figures assume, per year. */
+  investmentReturn: number;
+  /**
+   * The same two results with nothing earned on spare cash, so a reader can see how much
+   * they rest on the return. Null when the return is already 0%.
+   */
+  atZeroReturn: { positionAtHorizon: number; ifPricesKeepRising: number } | null;
+}
+
+interface PurchaseRun {
+  /** What leaves the owner's account each month, net of tax relief and second-unit rent, and the rent it replaces. */
+  monthly: ReadonlyArray<{ own: number; rent: number }>;
+  /** Loan balance after `m` payments. */
+  balance: (m: number) => number;
+  /** Deposit, closing costs and prepaid tax and insurance handed over on the day. */
+  cashAtClosing: number;
+  /** Returned when the house is sold, without interest. */
+  escrow: number;
+  /** Return on cash either path does not spend, per month. */
+  monthlyReturn: number;
+  purchase: WaitPurchase;
+}
+
+/**
+ * `valueAt` is the house's value path when the scenario fixes it (a fall to the bottom,
+ * then flat), so upkeep follows the scenario. Left out, the house appreciates.
+ */
+function runPurchase(
+  scenario: ScenarioInput,
+  market: MarketAssumptions,
+  months: number,
+  valueAt?: (monthsElapsed: number) => number
+): PurchaseRun {
+  const bridge = bridgeScenario(scenario, evaluateScenario(scenario), market);
+  const input = bridge.itemised;
+  const r = compareRentVsBuy({ ...input, years: Math.ceil(months / 12) + 1, ...(valueAt ? { homeValueAt: valueAt } : {}) });
+  const closing = input.closingCosts;
+  const escrow = input.escrowDeposit ?? 0;
+  const f = r.firstYear;
+  const mi = f.mortgageInsurance;
+  const pi = monthlyPayment(input.loanAmount, input.interestRate, input.termYears);
+  return {
+    monthly: r.monthly,
+    balance: (m) => balanceAfter(input.loanAmount, input.interestRate, input.termYears, m),
+    cashAtClosing: input.downPaymentAmount + closing + escrow,
+    escrow,
+    monthlyReturn: Math.pow(1 + input.investmentReturn, 1 / 12) - 1,
+    purchase: {
+      price: input.purchasePrice,
+      down: input.downPaymentAmount,
+      loan: input.loanAmount,
+      closingCosts: closing,
+      monthlyPayment: pi + input.monthlyCarryingCosts + mi / 12,
+      monthlyOwnershipCost: (f.interestPaid + f.carryingAndMaintenance + mi - f.taxRelief) / 12,
+      propertyTax: input.tax?.propertyTax ?? 0,
+      mortgageInsuranceMonthly: mi / 12,
+      hoaMonthly: scenario.hoaMonthly,
+    },
+  };
 }
 
 /**
  * Compare buying today against waiting for a specified downturn.
  *
- * Deliberately includes the costs of waiting that "just wait for the crash"
- * arguments leave out: the rent you pay in the meantime, and the principal you
- * would have been paying down. And the benefit nobody counts: in California, a
- * lower purchase price locks a lower Prop 13 assessed value for as long as you
- * own the house.
+ * Both purchases are run by the same code as the rent-vs-buy panel. The two paths
+ * share one monthly budget, and whatever one does not spend earns the same return
+ * the rent-vs-buy panel uses, so the two panels cannot disagree about who is ahead.
+ *
+ * "Ahead" is the difference in net worth: cash on hand, plus the house less its loan.
+ * Once both paths own the same house its value cancels. Prices do not move after the
+ * bottom, and upkeep follows that: the buy-now house falls linearly to the bottom and stays
+ * there, the later buyer's house stays flat. The rival case is prices that keep rising at the rent-vs-buy appreciation.
  */
-export function evaluateWaiting(input: WaitScenarioInput): WaitScenarioResult {
-  const {
-    priceNow,
-    rateNow,
-    downPercent,
-    crashDepthPercent,
-    monthsToBottom,
-    rateAtBottom,
-    monthlyRent,
-    monthlySavings,
-    propertyTaxRate,
-  } = input;
+export function evaluateWaiting(
+  scenario: ScenarioInput,
+  market: MarketAssumptions,
+  wait: WaitScenarioInput
+): WaitScenarioResult {
+  // The existing calculation, run again with a 0% return, so both figures come from one code path.
+  const zero = market.investmentReturn !== 0 ? evaluateWaitingAt(scenario, { ...market, investmentReturn: 0 }, wait, null) : null;
+  return evaluateWaitingAt(scenario, market, wait, zero);
+}
 
-  const downNow = priceNow * downPercent;
-  const loanNow = priceNow - downNow;
-  const piNow = monthlyPayment(loanNow, rateNow, 30);
-  const taxNow = (priceNow * propertyTaxRate) / 12;
+function evaluateWaitingAt(
+  scenario: ScenarioInput,
+  market: MarketAssumptions,
+  wait: WaitScenarioInput,
+  zero: WaitScenarioResult | null
+): WaitScenarioResult {
+  const { crashDepthPercent, monthsToBottom, rateAtBottom } = wait;
+  const T = Math.max(1, Math.round(monthsToBottom));
+  const horizon = T + WAIT_MONTHS_AFTER_PURCHASE;
 
-  const priceLater = priceNow * (1 - crashDepthPercent / 100);
-  // Down payment grows by whatever you saved while renting.
-  const downLater = Math.min(priceLater * downPercent + monthlySavings * monthsToBottom, priceLater);
-  const loanLater = Math.max(priceLater - downLater, 0);
-  const piLater = monthlyPayment(loanLater, rateAtBottom, 30);
-  const taxLater = (priceLater * propertyTaxRate) / 12;
+  const position = (later: ScenarioInput, priceFall: number, falls: boolean) => {
+    // In the fall case the buy-now house loses `priceFall` in a straight line to the bottom and
+    // then stays put, and the later buyer's house stays put. Upkeep follows those values. In the
+    // no-fall case both houses keep appreciating, which is what the rent-versus-buy panel assumes.
+    const now = runPurchase(
+      scenario,
+      market,
+      horizon,
+      falls ? (m) => scenario.purchasePrice - (priceFall * Math.min(m, T)) / T : undefined
+    );
+    const after = runPurchase(later, market, WAIT_MONTHS_AFTER_PURCHASE, falls ? () => later.purchasePrice : undefined);
+    // The waiter starts holding the cash the owner handed over, then keeps or covers the
+    // difference every month, and pays the second purchase out of it.
+    let cash = now.cashAtClosing;
+    let rentPaid = 0;
+    const at: number[] = [];
+    for (let m = 0; m <= horizon; m++) {
+      if (m === T + 1) cash -= after.cashAtClosing;
+      if (m > 0) {
+        const waiting = m <= T ? now.monthly[m - 1]!.rent : after.monthly[m - 1 - T]!.own;
+        cash = cash * (1 + now.monthlyReturn) + now.monthly[m - 1]!.own - waiting;
+        if (m <= T) rentPaid += waiting;
+      }
+      at.push(
+        m <= T
+          ? cash - (scenario.purchasePrice - (priceFall * m) / T - now.balance(m) + now.escrow)
+          : cash + now.balance(m) - after.balance(m - T) + after.escrow - now.escrow
+      );
+    }
+    return { now, after, at, rentPaid };
+  };
 
-  const totalNow = piNow + taxNow;
-  const totalLater = piLater + taxLater;
-  const monthlySaving = totalNow - totalLater;
+  const laterScenario: ScenarioInput = {
+    ...scenario,
+    purchasePrice: scenario.purchasePrice * (1 - crashDepthPercent / 100),
+    interestRate: rateAtBottom,
+    downPayment: { kind: "percent", value: downShare(scenario) },
+  };
+  const fallDollars = scenario.purchasePrice - laterScenario.purchasePrice;
+  const p = position(laterScenario, fallDollars, true);
+  const risen = scenario.purchasePrice * Math.pow(1 + market.homeAppreciation, T / 12);
+  const level = position({ ...scenario, purchasePrice: risen, downPayment: laterScenario.downPayment }, scenario.purchasePrice - risen, false);
 
-  const rentPaid = monthlyRent * monthsToBottom;
+  const path: WaitingPoint[] = p.at.map((value, month) => ({ month, value }));
 
-  // Principal paid down over the waiting period had you bought now.
-  const r = rateNow / 12;
-  const growth = Math.pow(1 + r, monthsToBottom);
-  const balanceThen = r === 0 ? loanNow - piNow * monthsToBottom : loanNow * growth - piNow * ((growth - 1) / r);
-  const equityBuilt = Math.max(loanNow - balanceThen, 0);
-
-  const paperLoss = priceNow - priceLater;
-
-  const breakevenMonths = monthlySaving > 0 ? rentPaid / monthlySaving : null;
-
-  let verdict: string;
-  if (monthlySaving <= 0) {
-    verdict =
-      "Waiting loses. The rate you're assuming at the bottom cancels the price drop: you'd pay the same or more per month for the same house, after paying rent the whole time. That's the trap. Prices and rates usually move in opposite directions, because what crashes prices is what makes the Fed cut rates.";
-  } else {
-    // Count from NOW, not from the purchase, so this matches the chart's "waiting
-    // has paid off" marker. That marker sits at the wait plus the rent-repayment,
-    // which is the honest "how long until waiting was worth it" from today.
-    const totalYears = (monthsToBottom + (breakevenMonths ?? 0)) / 12;
-    verdict =
-      totalYears > 10
-        ? `Waiting saves ${money(monthlySaving)}/month, but between the wait and earning back the ${money(rentPaid)} ` +
-          `of rent you burn getting there, you are not ahead for about ${totalYears.toFixed(0)} years from ` +
-          `now. A long time to be right about timing.`
-        : `Waiting saves ${money(monthlySaving)}/month and comes out ahead about ${totalYears.toFixed(1)} years from ` +
-          `now. Worth it, if the crash arrives on your schedule and you still have your job when it does.`;
-  }
+  const positionAtHorizon = p.at[horizon]!;
+  const levelAtHorizon = level.at[horizon]!;
+  const side = (n: number) => `${money(Math.abs(n))} ${n >= 0 ? "ahead of" : "behind"}`;
+  const verdict =
+    `If prices fall ${crashDepthPercent}% over ${T} months and rates reach ${(rateAtBottom * 100).toFixed(2)}%, ` +
+    `waiting leaves you ${side(positionAtHorizon)} buying now ${yearsAndMonths(horizon)} from today, ` +
+    `counting ${(market.investmentReturn * 100).toFixed(1)}% a year on money not spent; ` +
+    `if prices do not fall and keep rising ${(market.homeAppreciation * 100).toFixed(1)}% a year at today's rate, ` +
+    `it leaves you ${side(levelAtHorizon)} buying now. ` +
+    `The first holds only if the fall arrives at that size and on that schedule.` +
+    (zero
+      ? ` Both depend on spare cash earning ${(market.investmentReturn * 100).toFixed(1)}% a year. At 0% the first leaves you ` +
+        `${side(zero.positionAtHorizon)} buying now and the second ${side(zero.ifPricesKeepRising.positionAtHorizon)} buying now.`
+      : "");
 
   return {
-    buyNow: {
-      price: priceNow,
-      down: downNow,
-      loan: loanNow,
-      principalAndInterest: piNow,
-      propertyTax: taxNow,
-      total: totalNow,
-    },
-    buyLater: {
-      price: priceLater,
-      down: downLater,
-      loan: loanLater,
-      principalAndInterest: piLater,
-      propertyTax: taxLater,
-      total: totalLater,
-    },
-    monthlySaving,
-    propTaxSavingAnnual: (priceNow - priceLater) * propertyTaxRate,
-    rentPaidWhileWaiting: rentPaid,
-    equityBuiltIfBuyingNow: equityBuilt,
-    paperLossIfBuyingNow: paperLoss,
-    breakevenMonths,
+    buyNow: p.now.purchase,
+    buyLater: p.after.purchase,
+    propTaxSavingAnnual: p.now.purchase.propertyTax - p.after.purchase.propertyTax,
+    rentPaidWhileWaiting: p.rentPaid,
+    paperLossIfBuyingNow: fallDollars,
+    positionAtBottom: p.at[T]!,
+    positionAtHorizon,
+    horizonMonths: horizon,
+    ifPricesKeepRising: { positionAtHorizon: levelAtHorizon, appreciation: market.homeAppreciation },
+    path,
     verdict,
+    investmentReturn: market.investmentReturn,
+    atZeroReturn: zero
+      ? { positionAtHorizon: zero.positionAtHorizon, ifPricesKeepRising: zero.ifPricesKeepRising.positionAtHorizon }
+      : null,
   };
 }
 
 /**
- * The cost of waiting, month by month, and when it pays off.
- *
- * Derived ENTIRELY from the scalars `evaluateWaiting` already returns, so the
- * chart can never disagree with the stat cards or the verdict beside it. This is
- * the same discipline as the scenario bridge: one source of truth, two
- * renderings that cannot drift.
- *
- * The line has two phases against months-from-now:
- *   - While you wait (0 to the bottom), you burn rent and buy nothing, so the
- *     cumulative position falls to exactly −(rent paid while waiting).
- *   - After you buy at the bottom, the lower payment pays you back at
- *     `monthlySaving` a month, so the line climbs and crosses zero at exactly
- *     the bottom plus `breakevenMonths`, the number the verdict quotes.
- *
- * When the monthly saving is zero or negative (the rate at the bottom eats the
- * price discount, which is the whole "price is not payment" point) the line
- * never recovers, and there is no zero crossing to mark.
+ * The sentences under the two result cards. Each names the conditions the figure rests on,
+ * including the return on spare cash at the visitor's own value, and gives the result at 0%
+ * unless the return is already 0%.
  */
+export function waitingCardNotes(
+  r: WaitScenarioResult,
+  wait: WaitScenarioInput
+): { fall: string; level: string } {
+  const signed = (n: number) => `${n >= 0 ? "+" : "-"}${money(Math.abs(n))}`;
+  const earns = `spare cash earns ${(r.investmentReturn * 100).toFixed(1)}% a year`;
+  const atZero = (n: number | undefined) => (r.atZeroReturn && n !== undefined ? ` At 0% it would be ${signed(n)}.` : "");
+  const span = yearsAndMonths(r.horizonMonths);
+  const months = Math.max(1, Math.round(wait.monthsToBottom));
+  return {
+    fall:
+      `Waiting against buying now, ${span} from today. It holds only if prices fall ${wait.crashDepthPercent}% over ${months} months, ` +
+      `rates reach ${(wait.rateAtBottom * 100).toFixed(2)}%, and ${earns}.${atZero(r.atZeroReturn?.positionAtHorizon)}`,
+    level:
+      `Waiting against buying now, ${span} from today. It holds only if prices rise ${(r.ifPricesKeepRising.appreciation * 100).toFixed(1)}% a year ` +
+      `(the rent-vs-buy assumption), rates stay where they are, and ${earns}.${atZero(r.atZeroReturn?.ifPricesKeepRising)}`,
+  };
+}
+
+function downShare(s: ScenarioInput): number {
+  return s.downPayment.kind === "percent" ? s.downPayment.value : s.purchasePrice > 0 ? s.downPayment.value / s.purchasePrice : 0;
+}
+
+/** One point on the waiting chart: dollars waiting is ahead of buying now, by month from today. */
 export interface WaitingPoint {
-  /** Months from today. */
   month: number;
-  /** Cumulative dollars ahead of buying now. Negative means still behind. */
   value: number;
 }
 
-export function waitingPath(result: WaitScenarioResult, monthsToBottom: number): WaitingPoint[] {
-  const bottom = Math.max(1, Math.round(monthsToBottom));
-  const rent = result.rentPaidWhileWaiting;
-  const saving = result.monthlySaving;
-
-  // Run long enough to show the crossing, or a fixed window if it never comes.
-  const payoff = result.breakevenMonths ?? 0;
-  const end = result.breakevenMonths !== null ? Math.ceil(bottom + payoff * 1.25) + 2 : bottom + 60;
-
-  const points: WaitingPoint[] = [];
-  for (let m = 0; m <= end; m++) {
-    const value =
-      m <= bottom
-        ? -(rent * m) / bottom // ramp down to −rent at the bottom
-        : -rent + saving * (m - bottom); // then climb by the monthly saving
-    points.push({ month: m, value });
-  }
-  return points;
+export function waitingPath(result: WaitScenarioResult): WaitingPoint[] {
+  return result.path;
 }
 
 export interface CrashPreset {
@@ -529,7 +608,7 @@ export function crashPresets(county: CaCounty = DEFAULT_COUNTY): CrashPreset[] {
       monthsToBottom: 18,
       rateAtBottom: 0.055,
       basis:
-        "Prices flat, rates easing toward 5.5%. The consensus 2026 forecast, and the most common outcome by far: California housing spends most years not crashing.",
+        "A path with flat prices and slowly falling rates, as a mild case. It is a scenario to test against, not a forecast.",
     },
     {
       id: "stagflation",
@@ -538,7 +617,7 @@ export function crashPresets(county: CaCounty = DEFAULT_COUNTY): CrashPreset[] {
       monthsToBottom: 36,
       rateAtBottom: 0.095,
       basis:
-        "The scenario that breaks the 'just wait' thesis: a real decline with no rate relief. Rare, but it is what the early 1980s looked like, and it turns a 20% discount into almost nothing.",
+        "The scenario that breaks the 'just wait' thesis: a real decline with no rate relief. A hypothetical, not a prediction: the early 1980s paired high rates with weak prices, though the FHFA metro series for those years contains single-quarter spikes, so treat that parallel loosely. It turns a 20% discount into almost nothing.",
     },
     {
       id: "recession",
@@ -547,7 +626,7 @@ export function crashPresets(county: CaCounty = DEFAULT_COUNTY): CrashPreset[] {
       monthsToBottom: 30,
       rateAtBottom: 0.05,
       basis:
-        "Moody's has framed the recession case for 'significantly overvalued' metros as a decline of 15-20% with rates falling. Coastal California screens as overvalued on price-to-income, so this is the mainstream bear case, not a fringe one.",
+        "A recession case: a 20% decline with rates falling. Coastal California screens as overvalued on price-to-income by this site's own numbers, so this is a plausible bear case, not a fringe one.",
     },
     {
       id: "worse-than-2008",
@@ -555,7 +634,7 @@ export function crashPresets(county: CaCounty = DEFAULT_COUNTY): CrashPreset[] {
       depthPercent: tailDepth,
       monthsToBottom: 48,
       rateAtBottom: 0.04,
-      basis: `Beyond anything in ${place}'s record, whose worst was ${worstDepth.toFixed(1)}% from the ${severe.peakMonth.slice(0, 4)} peak. Here because you asked for the tail, not because the data points here: it needs a shock bigger than the subprime collapse, and delinquency is nowhere near where it sat going into that.`,
+      basis: `Beyond anything in ${place}'s record, whose worst was ${worstDepth.toFixed(1)}% from the ${severe.peakMonth.slice(0, 4)} peak. Here because you asked for the tail, not because the data points here: it needs a shock bigger than the subprime collapse, and ${DELINQUENCY_CONTEXT}`,
     },
     {
       id: "japan",
@@ -572,6 +651,19 @@ export function crashPresets(county: CaCounty = DEFAULT_COUNTY): CrashPreset[] {
   ];
 }
 
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The newest delinquency reading, with its date. Derived from the series. */
+const DELINQUENCY_CONTEXT = (() => {
+  const [latestMonth, latest] = MORTGAGE_DELINQUENCY[MORTGAGE_DELINQUENCY.length - 1]!;
+  const label = `${MONTH_NAMES[Number(latestMonth.slice(5, 7)) - 1]} ${latestMonth.slice(0, 4)}`;
+  return `national mortgage delinquency in this site's series was ${latest.toFixed(2)}% in ${label}.`;
+})();
+
+/** Shown wherever a county's early declines are listed. */
+export const SPIKE_CAVEAT =
+  "Some early-1980s declines in the FHFA metro series come from single-quarter data spikes, so the earliest declines on record may look deeper than they were.";
+
 /** The preset the UI opens on. See crashPresets() for why it's the mild one. */
 export function defaultCrashPreset(county: CaCounty = DEFAULT_COUNTY): CrashPreset {
   return crashPresets(county)[0]!;
@@ -582,8 +674,8 @@ export function defaultCrashPreset(county: CaCounty = DEFAULT_COUNTY): CrashPres
  * than a forecast. Rendered directly into the UI so the caveats travel with the
  * numbers.
  */
-export function historicalContext(county: CaCounty = DEFAULT_COUNTY) {
-  const { rows, stepMonths, place } = historyFor(county);
+export function historicalContext(county: CaCounty = DEFAULT_COUNTY, latestRate?: LatestRate | null) {
+  const { rows, place } = historyFor(county);
   const drops = findDrawdowns(10, county);
   const worst = drops.reduce((a, b) => (b.depthPercent < a.depthPercent ? b : a), drops[0]!);
   const status = currentStatus(36, county);
@@ -597,34 +689,46 @@ export function historicalContext(county: CaCounty = DEFAULT_COUNTY) {
   let dearestPrice = series[0]!;
   for (const p of series) if (p.price > dearestPrice.price) dearestPrice = p;
   const dearestPayment = extremes.priciest;
+  // The record ends at its last data period. At the latest published rate the
+  // same house can cost more a month than any period on it, which is what the
+  // "dearest time to OWN" line has to say beside the record's own answer.
+  const lastPeriod = series[series.length - 1]!;
+  const atLatest = latestRate ? monthlyPayment(lastPeriod.price * 0.8, latestRate.rate, 30) : null;
+  const latestClause =
+    atLatest === null
+      ? ""
+      : ` At ${latestRateLabel(latestRate!)}, ${LATEST_RATE_ESTIMATE}, the latest typical house would cost ` +
+        `${money(atLatest)} a month, ${atLatest > dearestPayment.payment ? "above" : "below"} the record's dearest ` +
+        `${money(dearestPayment.payment)}.`;
   const priceNotPayment =
     dearestPrice.month === dearestPayment.month
       ? `Price is not payment. The rate decides as much as the sticker does, and a decline that arrives with rate cuts is worth far less than the same decline at today's rate.`
-      : `Price is not payment. ${place}'s dearest month to BUY was ${dearestPrice.month.slice(0, 4)} at ` +
-        `${money(dearestPrice.price)}, but its dearest month to OWN was ${dearestPayment.month.slice(0, 4)}: the same ` +
+      : `Price is not payment. ${place}'s dearest time to BUY in the record was ${dearestPrice.month.slice(0, 4)} at ` +
+        `${money(dearestPrice.price)}, but its dearest time to OWN in the record was ${dearestPayment.month.slice(0, 4)}: the same ` +
         `house at ${money(dearestPayment.price)} and ${(dearestPayment.rate * 100).toFixed(2)}%, not ` +
-        `${(dearestPrice.rate * 100).toFixed(2)}%. And if a recession cracks prices, rate cuts are what stop the crack.`;
+        `${(dearestPrice.rate * 100).toFixed(2)}%.${latestClause} And recessions that push prices down are also when the Fed has tended to cut rates.`;
 
   const declineCaveat =
     drops.length === 1
-      ? `One decline over 10% in ${yearsOfData(rows.length, stepMonths)} years is an anecdote, not a sample. Anyone who claims to know what happens next is selling something.`
-      : `${drops.length} declines over 10% in ${yearsOfData(rows.length, stepMonths)} years is not a sample you can forecast from. Anyone who claims to know what happens next is selling something.`;
+      ? `One decline over 10% in ${yearsOfData(rows)} years is an anecdote, not a sample. Anyone who claims to know what happens next is selling something.`
+      : `${drops.length} declines over 10% in ${yearsOfData(rows)} years is not a sample you can forecast from. Anyone who claims to know what happens next is selling something.`;
 
   return {
     place,
     // n rows span n-1 steps. Counting the row count overstated every record by
     // one period, so "50 years" was really 49 and change.
-    yearsOfData: yearsOfData(rows.length, stepMonths),
+    yearsOfData: yearsOfData(rows),
     declines: drops,
     worst,
     status,
     extremes,
     caveats: [
       declineCaveat,
+      ...(drops.some((d) => d.peakMonth < "1984") ? [SPIKE_CAVEAT] : []),
       priceNotPayment,
-      "You have to still have a job at the bottom. California unemployment roughly doubled last time; the people who bought the dip were the ones whose income held.",
-      "Credit tightens exactly when prices fall. In 2009 private lenders went back to 20% down; FHA at 3.5% and VA at zero stayed open.",
-      "In California, buying lower is permanent: Prop 13 locks your assessed value to your price and caps growth at 2%/year, so a cheaper entry keeps paying you back for as long as you own.",
+      "You have to still have a job at the bottom. California unemployment more than doubled last time; the people who bought the dip were the ones whose income held.",
+      "Credit tightens exactly when prices fall. In 2009 many lenders tightened and asked for larger down payments; FHA at 3.5% and VA at zero stayed open.",
+      "In California, buying lower is permanent: Prop 13 locks your assessed value to your price and caps its growth at 2% a year (or inflation, if lower), so a cheaper entry keeps paying you back for as long as you own.",
     ],
   };
 }

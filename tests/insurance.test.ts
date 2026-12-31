@@ -20,6 +20,7 @@ function input(county: CaCounty, overrides: Partial<ScenarioInput> = {}): Scenar
     termYears: 30,
     interestRate: 0.0666,
     creditScore: 740,
+    asOf: "2026-12-31",
     county,
     claimHomeownersExemption: true,
     hoaMonthly: 0,

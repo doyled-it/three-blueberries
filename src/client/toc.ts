@@ -15,6 +15,8 @@
  * height as the reader edits inputs.
  */
 
+import { scenarioInHash } from "./permalink.ts";
+
 export interface TocEntry {
   id: string;
   label: string;
@@ -25,7 +27,7 @@ export interface TocEntry {
 const SHORT_LABELS: Record<string, string> = {
   scenario: "The calculator",
   "what-will-it-actually-cost": "The cost",
-  "things-nobody-tells-you": "The gotchas",
+  "what-catches-buyers-out": "The gotchas",
   "can-you-buy-it": "Can you buy it",
   "should-you-buy-it": "Should you buy it",
   "what-if-you-wait": "If you wait",
@@ -96,6 +98,22 @@ export function attachToc(entries: TocEntry[]): void {
   const barList = document.querySelector<HTMLElement>(".tocbar__list");
 
   if (bar) bar.hidden = false;
+
+  // A scenario link lives in the fragment, and following "#section" would
+  // replace it. Scroll there instead and leave the address alone.
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      if (!scenarioInHash(location.hash)) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = entries.find((e) => e.id === link.dataset["toc"])?.element;
+      if (!target) return;
+      event.preventDefault();
+      target.scrollIntoView();
+      // What following the link would have done for a keyboard reader.
+      target.setAttribute("tabindex", "-1");
+      target.focus({ preventScroll: true });
+    });
+  }
 
   const setActive = (id: string) => {
     for (const link of links) {

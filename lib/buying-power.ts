@@ -24,6 +24,8 @@ import { DEFAULT_COUNTY, historyFor } from "./data/history.ts";
 import type { CaCounty } from "./data/ca-loan-limits.ts";
 import { CA_MEDIAN_INCOME, CPI, CPI_LATEST, SIGNALS_INCOME_LAST_YEAR } from "./data/signals.ts";
 import { DEFAULT_ANCHOR_PRICE } from "./history.ts";
+import { longMonth } from "./signals.ts";
+import { LATEST_RATE_ESTIMATE, latestRateLabel, ratePct, recordPeriod, type LatestRate } from "./latest-rate.ts";
 
 /** The share of gross income a household is assumed to put toward principal and interest. */
 export const AFFORDABILITY_EFFORT = 0.3;
@@ -166,13 +168,22 @@ export interface BuyingPowerVerdict {
   lastAffordableMonth: string | null;
   /** How much buying power has been lost since the start of the record, as a fraction. */
   powerLost: number;
-  /** Extra income needed today to restore the starting ratio. */
+  /** Income needed, at the last period's rate, to restore the starting ratio. */
   incomeNeededToday: number;
+  /**
+   * The last period's price and income at the latest published rate, an
+   * estimate. Null when no rate was given.
+   */
+  atLatestRate: { purchasingRatio: number; incomeNeeded: number; rate: LatestRate } | null;
   headline: string;
   blueberries: string;
 }
 
-export function buyingPowerVerdict(county: CaCounty = DEFAULT_COUNTY, anchorPrice?: number): BuyingPowerVerdict {
+export function buyingPowerVerdict(
+  county: CaCounty = DEFAULT_COUNTY,
+  anchorPrice?: number,
+  latestRate?: LatestRate | null
+): BuyingPowerVerdict {
   const { place } = historyFor(county);
   const series = buyingPowerSeries(county, anchorPrice);
   const first = series[0]!;
@@ -192,8 +203,25 @@ export function buyingPowerVerdict(county: CaCounty = DEFAULT_COUNTY, anchorPric
   // What income would restore the ratio the record opened with?
   const incomeNeededToday = (latest.income * first.purchasingRatio) / latest.purchasingRatio;
 
+  // Same price and income, the newer rate. Only the affordable line moves.
+  const atLatestRate = latestRate
+    ? (() => {
+        const affordable = affordablePriceAt((latest.income / 12) * AFFORDABILITY_EFFORT, latestRate.rate);
+        const ratio = affordable / latest.homePrice;
+        return {
+          purchasingRatio: ratio,
+          incomeNeeded: (latest.income * first.purchasingRatio) / ratio,
+          rate: latestRate,
+        };
+      })()
+    : null;
+
   const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
   const pct = (n: number) => `${(n * 100).toFixed(0)}%`;
+  const atRateClause = atLatestRate
+    ? ` At ${latestRateLabel(latestRate!)}, ${LATEST_RATE_ESTIMATE}, buying power would be ` +
+      `${atLatestRate.purchasingRatio.toFixed(2)}x and a household would need about ${money(atLatestRate.incomeNeeded)}.`
+    : "";
 
   return {
     first,
@@ -203,30 +231,31 @@ export function buyingPowerVerdict(county: CaCounty = DEFAULT_COUNTY, anchorPric
     lastAffordableMonth,
     powerLost,
     incomeNeededToday,
+    atLatestRate,
     // Buying power has NOT fallen everywhere. It is down 23% in San Diego and up
     // 27% in Fresno, and a headline that only knows how to say "gone" printed
     // "-27% gone" for half the state. Which way it went is the finding.
     headline:
       powerLost > 0
         ? `In ${first.month.slice(0, 4)} the median California household could afford ` +
-          `${first.purchasingRatio.toFixed(2)}x a typical ${place} house. Today it is ` +
-          `${latest.purchasingRatio.toFixed(2)}x. That is ${pct(powerLost)} of housing buying power gone. Prices ` +
-          `rose ${(latest.yearsOfIncome / first.yearsOfIncome).toFixed(1)} times faster than incomes did.`
+          `${first.purchasingRatio.toFixed(2)}x a typical ${place} house. In ${longMonth(latest.month)} it was ` +
+          `${latest.purchasingRatio.toFixed(2)}x. That is ${pct(powerLost)} of housing buying power gone. The price-to-income ` +
+          `multiple rose ${(latest.yearsOfIncome / first.yearsOfIncome).toFixed(1)}-fold, using statewide median income.`
         : `In ${first.month.slice(0, 4)} the median California household could afford ` +
-          `${first.purchasingRatio.toFixed(2)}x a typical ${place} house. Today it is ` +
+          `${first.purchasingRatio.toFixed(2)}x a typical ${place} house. In ${longMonth(latest.month)} it was ` +
           `${latest.purchasingRatio.toFixed(2)}x, which is ${pct(-powerLost)} MORE. This is the part of ` +
           `California a typical statewide income can still reach. Whether the people who live here earn that, and ` +
           `whether you would want to, are the next two questions, below.`,
     blueberries:
       powerLost > 0
-        ? `That house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income today. In ` +
-          `${first.month.slice(0, 4)} it cost ${first.yearsOfIncome.toFixed(1)} years. To buy the same house on ` +
-          `the same terms your parents did, a household would need to earn ${money(incomeNeededToday)} instead ` +
-          `of ${money(latest.income)}.`
-        : `That house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income today, ` +
+        ? `As of ${longMonth(latest.month)} that house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income. In ` +
+          `${first.month.slice(0, 4)} it cost ${first.yearsOfIncome.toFixed(1)} years. To have the same buying power as in ` +
+          `${first.month.slice(0, 4)} (${first.purchasingRatio.toFixed(2)}x) in ${recordPeriod(historyFor(county).stepMonths, latest.month)}, at an average rate of ${ratePct(latest.rate)}, ` +
+          `a household would need to earn ${money(incomeNeededToday)} instead of ${money(latest.income)}.${atRateClause}`
+        : `As of ${longMonth(latest.month)} that house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income, ` +
           `against ${first.yearsOfIncome.toFixed(1)} years in ${first.month.slice(0, 4)}. A typical California ` +
-          `income goes further here now than then, the opposite of the national story. What the people who live ` +
-          `here earn is a different number, and the panel below uses it.`,
+          `income goes further here than then, the opposite of the national story.${atRateClause} What the people ` +
+          `who live here earn is a different number, and the panel below uses it.`,
   };
 }
 
@@ -267,9 +296,9 @@ export function buyingPowerCaveat(county: CaCounty = DEFAULT_COUNTY): string {
     `income. The price line is the FHFA index anchored to Zillow's current typical value, so it reads in dollars. ` +
     `Only that line is anchored, so the anchor moves the GAP and every dollar figure with it; the percentage change ` +
     `does not. The record starts in ${startYear}. Income ends in ${SIGNALS_INCOME_LAST_YEAR}, held flat after that, ` +
-    `which OVERSTATES the gap since incomes kept rising. The affordable line is the most generous reading possible: ` +
+    `which OVERSTATES the gap since incomes kept rising. The affordable line uses a conventional rule of thumb: ` +
     `${AFFORDABILITY_EFFORT * 100}% of income, ${ASSUMED_DOWN_PAYMENT * 100}% down, excluding tax, insurance and ` +
-    `everything else.`
+    `everything else. Lenders can allow a higher share of income, so it is not the most a lender would lend.`
   );
 }
 

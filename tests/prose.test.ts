@@ -18,6 +18,7 @@
  * cheap and the right response to finding a new failure mode.
  */
 
+import { SP500_DECADE } from "../lib/rent-vs-buy.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -29,7 +30,11 @@ import { findDrawdowns, currentStatus, buildSeries, paymentExtremes } from "../l
 import { peakOfBubble, troughOfBust, worstTimeToBuy } from "../lib/signals.ts";
 import { CA_MEDIAN_INCOME, SIGNALS_INCOME_LAST_YEAR } from "../lib/data/signals.ts";
 import { buyingPowerVerdict } from "../lib/buying-power.ts";
-import { FHA_LIMIT_YEAR, fhaLimitFor } from "../lib/data/ca-fha-limits.ts";
+import { fhaLimitFor as fhaLimitInYear } from "../lib/data/ca-fha-limits.ts";
+import { LOAN_LIMIT_YEARS } from "../lib/data/ca-loan-limits.ts";
+
+// The prose surface is built with asOf 2026-12-31 (see prose-surface.ts).
+const fhaLimitFor = (county: CaCounty) => fhaLimitInYear(county, 2026);
 
 /**
  * Years a sentence may name without deriving them from the county.
@@ -50,7 +55,7 @@ const UNIVERSAL_YEARS = new Set([
           // separately in BOUNDARY_CLAIMS, since it is 2009 in only 4 counties.
   "2020", // AB 1482 and the pandemic refinance window
   "2021", // the end of the cheap-money window
-  String(FHA_LIMIT_YEAR),
+  ...LOAN_LIMIT_YEARS.map(String),
   String(COUNTY_INCOME_YEAR),
   SIGNALS_INCOME_LAST_YEAR,
   // The income series runs 1984 to 2024 and both ends are quoted by name. Read
@@ -136,8 +141,10 @@ test("no rendered sentence names a year the county's own data cannot justify", (
   for (const county of CA_COUNTIES) {
     const allowed = yearsTheDataSupports(county);
     for (const item of proseFor(county)) {
+      // The last-decade basis also quotes the S&P, whose window is not county data.
+      const stockYears = item.path.includes("[last-decade].basis") ? [String(SP500_DECADE.from), String(SP500_DECADE.to)] : [];
       for (const year of item.text.match(YEAR_PATTERN) ?? []) {
-        if (allowed.has(year)) continue;
+        if (allowed.has(year) || stockYears.includes(year)) continue;
         failures.push(`${county} ${item.path}: names ${year}\n      "${excerpt(item.text, year)}"`);
       }
     }

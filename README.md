@@ -10,16 +10,16 @@ Live at **[blueberries.doyled-it.com](https://blueberries.doyled-it.com)**.
 
 ## The idea
 
-Every mortgage calculator on the internet is a lead-capture form built by someone
-who wants to sell you a loan, and all of them leave things out: Mello-Roos, the
-supplemental tax bill, what insurance actually costs in California now, the fact
-that FHA mortgage insurance never goes away, the difference between what a lender
-counts and what actually leaves your bank account.
+A mortgage calculator run as a lead form wants to sell you a loan. This one has
+no form to fill in. It counts Mello-Roos, shows what the California FAIR Plan
+charges, warns about the supplemental tax bill (which it does not model), says
+when FHA mortgage insurance lasts the whole loan, and separates what a lender
+counts from what actually leaves your bank account.
 
 So the engine returns **two totals**, and the gap between them is the product:
 
 - **Lender total.** Principal, interest, tax, insurance, mortgage insurance, HOA,
-  Mello-Roos. What underwriting counts, and what every other calculator shows you.
+  Mello-Roos. What underwriting counts.
 - **True total.** All of that plus the maintenance reserve. What actually leaves
   your account.
 
@@ -27,28 +27,29 @@ Every line carries a plain-English sentence explaining how the number was reache
 and a citation to the agency that sets it. Anything estimated says so, in the UI,
 not in a comment.
 
-Beyond the payment it answers the questions the calculators do not: can you
+Beyond the payment it answers the questions a payment figure does not: can you
 actually buy it, should you, what happens if you wait for a crash, why everyone
 else seems to manage, and why it is this hard. It also ships a housing forecaster
 that does not work, displayed underneath its own track record, on purpose.
 
-Everything follows the county you pick, including fifty years of that county's own
+Everything follows the county you pick, including up to fifty years of that county's own
 price history. The sharpest thing it found: **the better a California county pays,
-the less affordable its housing** (r = +0.71). Affordability did not leave the
-state, it relocated to where the work is not.
+the less affordable its housing** (r = +0.71, 2023 income data). The counties that
+pay the most are also the ones where a home costs the most multiples of income.
+This is a one-year comparison of 58 counties, not proof of cause.
 
 ## Running it
 
 ```
 npm install
-npm test          # 304 tests, under a second, no framework
+npm test          # the whole suite, node:test, no framework
 npm run dev       # eleventy on :8080 (no /api, the rate fetch falls back)
 npm run typecheck
 npm run build
 node scripts/demo.ts   # worked scenarios in the terminal, the fastest sanity check
 ```
 
-Node 26 runs the TypeScript tests directly via type stripping. There is no test
+Node 24 (see `.nvmrc`) runs the TypeScript tests directly via type stripping. There is no test
 build step and no test framework dependency.
 
 The offline model training is Python, managed with [uv](https://docs.astral.sh/uv/):
@@ -82,10 +83,10 @@ Every constant traces to an entry in `lib/data/sources.ts` with a real `asOf`
 date and an honest `kind`. Several data files are generated rather than typed:
 
 ```
-npm run data:loan-limits   # FHFA conforming limits, annually each November
+npm run data:loan-limits   # FHFA conforming limits, 2026 and 2027, each November adds a year
 npm run data:insurance     # California FAIR Plan by county, quarterly
 npm run data:history       # FHFA by county + Zillow anchors + Census income
-npm run data:fha-limits    # HUD's FHA county limits, annually each December
+npm run data:fha-limits    # HUD's FHA county limits, 2026 and 2027, each December adds a year
 npm run data:fonts         # the two typefaces, so nothing loads from Google
 npm run data:panel         # 20 metros, for the forecaster
 ```
@@ -93,12 +94,21 @@ npm run data:panel         # 20 metros, for the forecaster
 Each generator refuses to write its file if the parse does not reconcile against
 the source. A silent partial parse is worse than a failed run.
 
+Loan limits are kept for two years. The page picks the year from the visitor's own
+date (`lib/limit-year.ts`): 2026 limits through 31 December 2026, 2027 limits from
+1 January 2027, with no redeploy. After 2027 it keeps the 2027 limits and says newer
+limits may exist.
+
 See `CLAUDE.md` for the full design notes, the hard-won decisions, and the bugs
 that must never come back.
 
 ## Licence
 
-**GNU Affero General Public License v3.0.** See [`LICENSE`](LICENSE).
+**GNU Affero General Public License v3.0 with the Commons Clause.** See [`LICENSE`](LICENSE).
+
+This is source-available, not open source. You may read, run, change and share the code. The
+Commons Clause takes away the right to sell it, which includes charging for hosting or support
+for a product or service whose value comes mostly from this software.
 
 Plain GPL would not have been enough. Almost nobody distributes a web app; they
 run it on a server and hand you HTML, and plain GPL says nothing about that. AGPL
@@ -111,19 +121,19 @@ can see the form.
 
 ### The data is not mine to license
 
-The AGPL covers the code in this repository. It does not and cannot cover the
+The licence covers the code in this repository. It does not and cannot cover the
 data files, which come from other people and carry their own terms:
 
 | Data | Source | Terms |
 | --- | --- | --- |
-| Conforming loan limits | FHFA | US government work, public domain |
+| Conforming loan limits (2026, 2027) | FHFA | US government work, public domain |
 | Mortgage rates | Freddie Mac PMMS via FRED | free to use with attribution |
 | FAIR Plan by county | California FAIR Plan | published public statistics |
 | Housing units | California Dept of Finance | US state government work |
 | House price history | FHFA (metro + county) | US government work, public domain |
 | Price anchors | Zillow ZHVI | free, non-commercial, attribution |
 | County incomes | Census SAIPE | US government work, public domain |
-| FHA county limits | HUD CHUMS | US government work, public domain |
+| FHA county limits (2026, 2027) | HUD CHUMS | US government work, public domain |
 | Fraunces, IBM Plex Mono | Undercase Type, IBM | SIL Open Font License 1.1 |
 | Forecaster panel | FHFA all-transactions HPI via FRED | US government work, public domain |
 

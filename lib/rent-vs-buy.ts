@@ -18,9 +18,11 @@
  */
 
 import { balanceAfter, monthlyPayment } from "./amortization.ts";
-import { DEFAULT_COUNTY, historyFor } from "./data/history.ts";
+import { DEFAULT_COUNTY, historyFor, yearsBetween } from "./data/history.ts";
 import { CA_MEDIAN_INCOME } from "./data/signals.ts";
 import type { CaCounty } from "./data/ca-loan-limits.ts";
+import type { TaxYear } from "./data/federal-tax.ts";
+import { ownerTaxRelief, type FilingStatus } from "./data/income-tax.ts";
 
 /**
  * Long-run nominal growth in California median household income, derived from the
@@ -40,8 +42,15 @@ export const LONG_RUN_WAGE_GROWTH = (() => {
 export interface RentVsBuyInput {
   purchasePrice: number;
   downPaymentAmount: number;
-  /** Cash spent at closing that does not become equity. */
+  /** Cash spent at closing that is gone: fees, title, escrow charges. */
   closingCosts: number;
+  /**
+   * Property tax and insurance paid into escrow at closing. It is cash the buyer
+   * has to find, but it stays the buyer's money and comes back at sale or payoff,
+   * so it is never counted as burned. The year's tax and insurance it goes on to
+   * cover are already in the carrying cost.
+   */
+  escrowDeposit?: number;
   loanAmount: number;
   interestRate: number;
   termYears: number;
@@ -83,31 +92,32 @@ export interface RentVsBuyInput {
   sellingCostRate: number;
 
   /**
-   * Combined marginal tax rate, for the mortgage interest deduction. Set to 0 to
-   * exclude it.
+   * Who is paying the tax, so owning's relief can be worked out from the
+   * schedules (lib/data/income-tax.ts). Omit it to leave the relief out.
    *
-   * This is a real and large subsidy that most rent-versus-buy comparisons skip,
-   * including earlier versions of this one. Interest on the first $750,000 of
-   * acquisition debt is deductible, and for a California earner in the 32%
-   * federal bracket the combined marginal rate is around 40%. On an $800,000 loan
-   * that is roughly $20,000 a year, which is worth several hundred thousand
-   * dollars of purchase price.
-   *
-   * Worth saying plainly: this is the tax code paying people to own rather than
-   * rent. It is one of the reasons renting can feel like losing a rigged game.
+   * The relief is the tax bill with the standard deduction minus the bill with
+   * the house itemised, federal and California. Income and the brackets are held
+   * at their first-year values for the whole run.
    */
-  marginalTaxRate?: number;
+  tax?: OwnerTaxProfile;
 
   /**
-   * Other itemisable deductions, chiefly state income tax and property tax under
-   * the SALT cap. Only the amount by which interest plus these exceeds the
-   * standard deduction produces any benefit.
+   * The house's value after `monthsElapsed` months, when the scenario fixes the price
+   * path instead of letting it appreciate. Upkeep follows it, and so does the value
+   * at each year end. Omit it and the house appreciates at `homeAppreciation`.
    */
-  otherItemizedDeductions?: number;
-  /** Standard deduction to clear. Defaults to the 2026 single-filer figure. */
-  standardDeduction?: number;
+  homeValueAt?: (monthsElapsed: number) => number;
 
   years?: number;
+}
+
+export interface OwnerTaxProfile {
+  /** Household wages, taken as adjusted gross income. */
+  grossIncome: number;
+  status: FilingStatus;
+  year: TaxYear;
+  /** Property tax in the first year, in dollars. It grows with `propertyTaxGrowth`. */
+  propertyTax: number;
 }
 
 export interface YearPoint {
@@ -130,6 +140,8 @@ export interface YearPoint {
 
 export interface RentVsBuyResult {
   years: YearPoint[];
+  /** Each month's net outgo for the owner and the rent it replaces, the flows the renter's portfolio is built from. */
+  monthly: Array<{ own: number; rent: number }>;
   /** First year owning is worth more than renting. Null if it never is. */
   breakevenYear: number | null;
   /**
@@ -155,6 +167,8 @@ export interface RentVsBuyResult {
     closingCosts: number;
     /** Mortgage interest relief, reported separately rather than netted into a bucket. */
     taxRelief: number;
+    /** Relief as a share of the interest paid: the figure to set beside the result. */
+    taxReliefShareOfInterest: number;
     /** Owner money that built no equity. Equals years[0].buyMoneyBurned. */
     burned: number;
     rentPaid: number;
@@ -163,26 +177,6 @@ export interface RentVsBuyResult {
   };
   verdict: string;
 }
-
-/** Interest is deductible on acquisition debt up to this amount. */
-export const DEDUCTIBLE_DEBT_LIMIT = 750_000;
-
-/**
- * A combined federal plus California marginal rate for a high earner. 32%
- * federal on income above roughly $200k, plus about 9.3% California.
- */
-export const DEFAULT_MARGINAL_TAX_RATE = 0.4;
-
-/**
- * 2026 federal standard deduction, single filer.
- *
- * Itemising only pays for the amount ABOVE this. Granting full marginal relief on
- * every interest dollar overstated the subsidy for anyone whose deductions do not
- * clear the threshold, which is most households at moderate loan sizes. High
- * earners in California usually clear it on state and property tax alone, but the
- * model must not assume that.
- */
-export const STANDARD_DEDUCTION_SINGLE = 16_100;
 
 const DEFAULTS = {
   homeAppreciation: 0.035,
@@ -198,10 +192,12 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
   const pi = monthlyPayment(input.loanAmount, input.interestRate, input.termYears);
 
   const points: YearPoint[] = [];
+  const monthly: Array<{ own: number; rent: number }> = [];
 
   let homeValue = input.purchasePrice;
-  // The renter keeps the cash the buyer spent on the down payment and closing.
-  let portfolio = input.downPaymentAmount + input.closingCosts;
+  // The renter keeps all the cash the buyer handed over at closing.
+  const escrowDeposit = input.escrowDeposit ?? 0;
+  let portfolio = input.downPaymentAmount + input.closingCosts + escrowDeposit;
   let rent = input.monthlyRent;
   let carrying = input.monthlyCarryingCosts;
   const mi = input.monthlyMortgageInsurance ?? 0;
@@ -212,12 +208,17 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
   let rentBurned = 0;
 
   const monthlyReturn = Math.pow(1 + input.investmentReturn, 1 / 12) - 1;
-  const taxRate = input.marginalTaxRate ?? 0;
-  const otherItemized = input.otherItemizedDeductions ?? 0;
-  const standardDeduction = input.standardDeduction ?? STANDARD_DEDUCTION_SINGLE;
-  // Only interest on the first $750,000 of acquisition debt is deductible.
-  const deductibleShare =
-    input.loanAmount > 0 ? Math.min(input.loanAmount, DEDUCTIBLE_DEBT_LIMIT) / input.loanAmount : 0;
+  const reliefFor = (mortgageInterest: number, yearIndex: number) =>
+    input.tax
+      ? ownerTaxRelief({
+          grossIncome: input.tax.grossIncome,
+          status: input.tax.status,
+          year: input.tax.year,
+          loanAmount: input.loanAmount,
+          mortgageInterest,
+          propertyTax: input.tax.propertyTax * Math.pow(1 + input.propertyTaxGrowth, yearIndex),
+        }).total
+      : 0;
 
   for (let year = 1; year <= years; year++) {
     const startBalance = balanceAfter(input.loanAmount, input.interestRate, input.termYears, (year - 1) * 12);
@@ -227,27 +228,25 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
     const paymentsMade = pi * 12;
     const interestPaid = Math.max(paymentsMade - principalPaid, 0);
 
-    // Maintenance scales with the value of the thing being maintained.
-    const maintenance = homeValue * maintenanceRate * 12;
+    // Maintenance scales with the value of the thing being maintained, month by month.
+    let maintenance = 0;
     const carryingAnnual = carrying * 12;
 
-    // Only the portion of itemised deductions ABOVE the standard deduction is
-    // worth anything, and the interest is the marginal piece.
-    const deductibleInterest = interestPaid * deductibleShare;
-    const itemizedTotal = deductibleInterest + otherItemized;
-    const benefitBase = Math.max(0, Math.min(deductibleInterest, itemizedTotal - standardDeduction));
-    const taxRelief = benefitBase * taxRate;
+    const taxRelief = reliefFor(interestPaid, year - 1);
     const monthlyRelief = taxRelief / 12;
 
     for (let m = 0; m < 12; m++) {
       const monthIndex = (year - 1) * 12 + m + 1;
       const miThisMonth = miEnds === null || miEnds === undefined ? mi : monthIndex <= miEnds ? mi : 0;
+      const valueNow = input.homeValueAt ? input.homeValueAt(monthIndex - 1) : homeValue;
+      maintenance += valueNow * maintenanceRate;
       const ownMonthly =
-        pi + carrying + miThisMonth + homeValue * maintenanceRate - (input.monthlyRentalIncome ?? 0) - monthlyRelief;
+        pi + carrying + miThisMonth + valueNow * maintenanceRate - (input.monthlyRentalIncome ?? 0) - monthlyRelief;
       const difference = ownMonthly - rent;
       // If owning costs more, the renter banks the difference. If renting costs
       // more, the renter has to draw the difference out of the portfolio.
       portfolio = portfolio * (1 + monthlyReturn) + difference;
+      monthly.push({ own: ownMonthly, rent });
       rentBurned += rent;
     }
 
@@ -255,7 +254,7 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
       mi * (miEnds === null || miEnds === undefined ? 12 : Math.max(0, Math.min(12, miEnds - (year - 1) * 12)));
     buyBurned += interestPaid + carryingAnnual + miAnnual + maintenance - taxRelief;
 
-    homeValue *= 1 + input.homeAppreciation;
+    homeValue = input.homeValueAt ? input.homeValueAt(year * 12) : homeValue * (1 + input.homeAppreciation);
     rent *= 1 + input.rentGrowth;
     // Property tax is Prop 13 capped and insurance broadly tracks it. Mortgage
     // insurance is deliberately NOT escalated: it is a fixed percentage of the
@@ -263,7 +262,8 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
     carrying *= 1 + input.propertyTaxGrowth;
 
     const equity = homeValue - endBalance;
-    const buyNetWorth = homeValue * (1 - input.sellingCostRate) - endBalance;
+    // The escrow deposit is returned at sale, without interest.
+    const buyNetWorth = homeValue * (1 - input.sellingCostRate) - endBalance + escrowDeposit;
 
     points.push({
       year,
@@ -299,9 +299,7 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
   const firstYearBalance = balanceAfter(input.loanAmount, input.interestRate, input.termYears, 12);
   const principal1 = Math.max(input.loanAmount - firstYearBalance, 0);
   const interest1 = Math.max(pi * 12 - principal1, 0);
-  const deductibleInterest1 = interest1 * deductibleShare;
-  const relief1 =
-    Math.max(0, Math.min(deductibleInterest1, deductibleInterest1 + otherItemized - standardDeduction)) * taxRate;
+  const relief1 = reliefFor(interest1, 0);
   // Carrying stays GROSS of relief. Netting it here made the figure the UI
   // labels "tax, insurance and upkeep" disagree with the itemised payment panel
   // by an order of magnitude, and double-counted the relief in `burned`.
@@ -322,8 +320,8 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
   let verdict: string;
   if (!breakeven) {
     verdict =
-      `On these assumptions owning never catches up within ${years} years. That is what happens when the ` +
-      `investment return you are giving up is larger than the appreciation you are buying. Change either number and the answer moves.`;
+      `On these assumptions owning never catches up within ${years} years. That is mostly what happens when the ` +
+      `return you give up on the invested money is larger than the appreciation, after the interest, tax and selling costs of owning. Change either number and the answer moves.`;
   } else if (reclaim) {
     // Owning wins only a window, then renting reclaims the lead. This is the
     // case the old copy could not describe: it announced the year owning pulled
@@ -345,6 +343,7 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
 
   return {
     years: points,
+    monthly,
     breakevenYear: breakeven ? breakeven.year : null,
     buyWindow,
     firstYear: {
@@ -354,6 +353,7 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
       mortgageInsurance: miYearOne,
       closingCosts: input.closingCosts,
       taxRelief: relief1,
+      taxReliefShareOfInterest: interest1 > 0 ? relief1 / interest1 : 0,
       burned: burned1,
       rentPaid: rent1,
       burnedMoreThanRent: burned1 - rent1,
@@ -450,7 +450,7 @@ export function savingsRace(input: SavingsRaceInput): SavingsRaceResult {
     // Only advance the saving rate when rent is being modelled at all. Without a
     // rent figure this is the old fixed-rate behaviour.
     if (input.currentRent !== undefined) {
-      monthlySavings = monthlySavings * (1 + wageGrowth) + (rent / 12) * (wageGrowth - rentGrowth);
+      monthlySavings = monthlySavings * (1 + wageGrowth) + rent * (wageGrowth - rentGrowth);
       monthlySavings = Math.max(0, monthlySavings);
       rent *= 1 + rentGrowth;
     }
@@ -469,7 +469,7 @@ export function savingsRace(input: SavingsRaceInput): SavingsRaceResult {
   // The saving side is credited with the same rent drag the loop uses, so the
   // headline "losing ground" verdict agrees with the year-by-year path.
   const rentDragAnnual =
-    input.currentRent !== undefined ? input.monthlySavings * 12 * wageGrowth + input.currentRent * (wageGrowth - rentGrowth) : 0;
+    input.currentRent !== undefined ? (input.monthlySavings * wageGrowth + input.currentRent * (wageGrowth - rentGrowth)) * 12 : 0;
   const savingsGrowBy = input.monthlySavings * 12 + input.currentSavings * input.savingsReturn + rentDragAnnual;
   const losingGround = targetGrowsBy > savingsGrowBy;
 
@@ -544,6 +544,21 @@ export interface BreakevenPoint {
  * $500k house the property tax of a $1.2M one, which makes every price look
  * equally bad and hides the actual crossover.
  */
+/** The chart axis label for the end of year `year` of a purchase made on `asOf` (YYYY-MM-DD). */
+export function chartMonthLabel(asOf: string, year: number): string {
+  return `${Number(asOf.slice(0, 4)) + year}-01`;
+}
+
+/** The year of the purchase a chart axis label stands for. */
+export function chartYearOfLabel(label: string, asOf: string): number {
+  return Number(label.split("-")[0]) - Number(asOf.slice(0, 4));
+}
+
+/** The property tax that relief is worked from: what the cost breakdown charges. */
+export function relievedPropertyTax(price: number, costs: ScalingCosts): number {
+  return Math.max(price * costs.carryingRate - (costs.propertyTaxExemptionAnnual ?? 0), 0);
+}
+
 export interface ScalingCosts {
   /** Property tax plus anything else proportional to value, annual. */
   carryingRate: number;
@@ -551,6 +566,11 @@ export interface ScalingCosts {
   maintenanceRate: number;
   /** Costs that do NOT scale, such as an insurance floor or HOA, monthly. */
   fixedMonthly: number;
+  /**
+   * Annual property tax the homeowners' exemption removes, in dollars. Relief is
+   * worked from the tax the cost breakdown charges, so the exemption comes off.
+   */
+  propertyTaxExemptionAnnual?: number;
   /**
    * Annual mortgage insurance as a share of the loan, and when it stops.
    *
@@ -569,11 +589,13 @@ export interface ScalingCosts {
    * itemised panel used the real balance, which is $21,500 on a $1M VA purchase.
    */
   financedFeeRate?: number;
+  /** Escrow deposit as a share of price. See RentVsBuyInput.escrowDeposit. */
+  escrowRate?: number;
 }
 
 export type SweepBase = Omit<
   RentVsBuyInput,
-  "purchasePrice" | "downPaymentAmount" | "loanAmount" | "closingCosts" | "monthlyCarryingCosts" | "monthlyMaintenance"
+  "purchasePrice" | "downPaymentAmount" | "loanAmount" | "closingCosts" | "escrowDeposit" | "monthlyCarryingCosts" | "monthlyMaintenance"
 >;
 
 export function atPrice(
@@ -592,11 +614,13 @@ export function atPrice(
     downPaymentAmount: down,
     loanAmount: loan,
     closingCosts: price * closingCostRate,
+    escrowDeposit: price * (costs.escrowRate ?? 0),
     monthlyCarryingCosts: (price * costs.carryingRate) / 12 + costs.fixedMonthly,
     monthlyMaintenance: (price * costs.maintenanceRate) / 12,
     // Mortgage insurance has to be charged here too. Omitting it let the price
     // sweep pass a house that the itemised panel failed, on the same screen.
     monthlyMortgageInsurance: ((costs.mortgageInsuranceRate ?? 0) * loan) / 12,
+    ...(base.tax ? { tax: { ...base.tax, propertyTax: relievedPropertyTax(price, costs) } } : {}),
     mortgageInsuranceEndsMonth: costs.mortgageInsuranceEndsMonth ?? null,
     ...(years ? { years } : {}),
   });
@@ -708,9 +732,11 @@ function scenarioAtPrice(
     downPaymentAmount: down,
     loanAmount: loan,
     closingCosts: price * closingCostRate,
+    escrowDeposit: price * (costs.escrowRate ?? 0),
     monthlyCarryingCosts: (price * costs.carryingRate) / 12 + costs.fixedMonthly,
     monthlyMaintenance: (price * costs.maintenanceRate) / 12,
     monthlyMortgageInsurance: ((costs.mortgageInsuranceRate ?? 0) * loan) / 12,
+    ...(base.tax ? { tax: { ...base.tax, propertyTax: relievedPropertyTax(price, costs) } } : {}),
     mortgageInsuranceEndsMonth: costs.mortgageInsuranceEndsMonth ?? null,
   });
 }
@@ -877,7 +903,7 @@ export function decide(args: {
           ? "Even free money does not rescue this price against this rent."
           : rateNeeded >= base.interestRate
             ? "Already there."
-            : `You would need rates ${((base.interestRate - rateNeeded) * 100).toFixed(2)} points lower. Refinancing is the one lever that works after you buy.`,
+            : `You would need rates ${((base.interestRate - rateNeeded) * 100).toFixed(2)} points lower. Refinancing is the one lever that works after you buy, though it costs money and only helps if rates fall.`,
     },
     {
       key: "price",
@@ -943,7 +969,7 @@ export function decide(args: {
     verdict =
       window.end !== null
         ? `On these assumptions this works only if you sell on time. Owning is ahead at year ${holdYears}, but its lead ` +
-          `closes at year ${window.end}: hold past then and renting is ahead again, because the money you did not sink ` +
+          `ends after year ${window.end - 1}: hold longer and renting is ahead again, because the money you did not sink ` +
           `into the house compounds faster than the house appreciates.`
         : `On these assumptions this works. Owning is ahead at year ${holdYears} and stays ahead, having pulled ` +
           `level in year ${breakevenYear}.`;
@@ -951,6 +977,10 @@ export function decide(args: {
     verdict =
       `Nothing here is close. At ${priceToRent.toFixed(1)}x price to rent, no single change of a plausible size makes ` +
       `this house beat renting over ${holdYears} years. That is not a reason to feel bad, it is a reason to keep renting and keep investing.`;
+  } else if (window.start === null) {
+    verdict =
+      `No single ordinary change does it. The levers below show how far each one would have to move, and over ` +
+      `thirty years renting and investing still stays ahead on these assumptions.`;
   } else {
     verdict =
       `Not yet, but it is not hopeless. Some of the levers below are reachable; the rest would have to move ` +
@@ -1096,14 +1126,22 @@ export interface AssumptionSet {
  * every county has a history there is no reason to guess with someone else's.
  */
 function annualisedAppreciation(county: CaCounty, years: number | null): number {
-  const { rows, stepMonths } = historyFor(county);
+  const { rows } = historyFor(county);
   const last = rows[rows.length - 1]!;
-  const wantedRows = years === null ? rows.length : Math.round((years * 12) / stepMonths) + 1;
-  const from = rows[Math.max(0, rows.length - wantedRows)]!;
-  const spanYears = ((rows.length - 1 - rows.indexOf(from)) * stepMonths) / 12;
+  const from =
+    years === null ? rows[0]! : (rows.findLast((r) => yearsBetween(r[0], last[0]) >= years) ?? rows[0]!);
+  const spanYears = yearsBetween(from[0], last[0]);
   if (spanYears <= 0 || from[1] <= 0) return 0;
   return Math.pow(last[1] / from[1], 1 / spanYears) - 1;
 }
+
+/**
+ * The S&P 500's compound annual return with dividends over ten calendar years,
+ * computed from the annual table Aswath Damodaran publishes at NYU Stern
+ * (https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/histretSP.html),
+ * read 31 December 2026.
+ */
+export const SP500_DECADE = { from: 2016, to: 2025, annualReturn: 0.147 } as const;
 
 /**
  * The three assumption sets, computed for the reader's county.
@@ -1136,11 +1174,11 @@ export function assumptionSets(county: CaCounty = DEFAULT_COUNTY): AssumptionSet
       id: "last-decade",
       label: "Last decade",
       homeAppreciation: decade,
-      investmentReturn: 0.147,
+      investmentReturn: SP500_DECADE.annualReturn,
       rentGrowth: 0.05,
       basis:
-        `Both from the last ten years: ${county} housing at ${pct(decade)}, the S&P 500 at about 13.2% before ` +
-        `dividends and roughly 14.7% with them. ` +
+        `Ten years each: ${county} housing to early 2026 at ${pct(decade)}, and the S&P 500 with dividends from ${SP500_DECADE.from} to ` +
+        `${SP500_DECADE.to} at about ${pct(SP500_DECADE.annualReturn)} (Damodaran, NYU Stern). ` +
         // Butte ran 0.7% over the last decade, so "a strong decade for housing"
         // was printed under a number that was nothing of the kind.
         (decade >= 0.147
@@ -1176,7 +1214,7 @@ export const RENT_VS_BUY_DEFAULTS = DEFAULTS;
 
 export const RENT_VS_BUY_CAVEAT =
   "The softest number on the page: nudge appreciation, investment return or rent growth and the answer moves by " +
-  "years, so read the sliders, not the verdict. It credits the mortgage interest deduction on the first $750,000 of " +
-  "debt, and escalates insurance and upkeep at Prop 13's 2% cap, which is generous: California insurance is rising " +
-  "far faster, so if anything it understates the cost of owning. And it cannot price security of tenure, which is " +
+  "years, so read the sliders, not the verdict. It credits the mortgage interest deduction up to each limit on debt " +
+  "($750,000 federal, $1,000,000 California), grows tax, insurance and HOA at 2% a year, " +
+  "which is probably low for California insurance, and grows upkeep with the home's value. And it cannot price security of tenure, which is " +
   "the thing renting never buys you.";

@@ -529,6 +529,9 @@ input::placeholder {
 .stat--fail {
   box-shadow: inset 3px 0 0 var(--bad);
 }
+.stat--warn {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
 .stat__label {
   display: block;
   color: var(--ink-4);
@@ -862,13 +865,9 @@ input::placeholder {
   padding: 18px;
   background: var(--bg);
 }
-.signal--bearish {
-  box-shadow: inset 3px 0 0 var(--bad);
-}
-.signal--bullish {
-  box-shadow: inset 3px 0 0 var(--good);
-}
-.signal--neutral {
+.signal--high,
+.signal--typical,
+.signal--low {
   box-shadow: inset 3px 0 0 var(--ink-4);
 }
 .signal__head {
@@ -888,11 +887,8 @@ input::placeholder {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.signal--bearish .signal__lean {
-  color: var(--bad);
-}
-.signal--bullish .signal__lean {
-  color: var(--good);
+.signal__lean {
+  color: var(--ink-3, var(--ink-4));
 }
 .signal__value {
   display: block;

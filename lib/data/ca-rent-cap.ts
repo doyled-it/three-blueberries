@@ -18,8 +18,8 @@
  *
  * TWO THINGS THAT MATTER MORE THAN THE NUMBER ITSELF:
  *
- * It is a CEILING, not a forecast. Most sitting tenants see far less, so using
- * it as an assumed rent growth rate wildly overstates what actually happens.
+ * It is a CEILING, not a forecast, so do not use it as an assumed rent growth
+ * rate.
  *
  * The exemptions are broad. Single-family homes and condos not owned by a
  * corporation are exempt if the lease said so, and anything built in the last

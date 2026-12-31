@@ -191,28 +191,39 @@ export function verdict(horizon = 24): Verdict {
       }
     : null;
 
+  const criteria = [
+    "Beat the momentum baseline out of sample",
+    "Beat 'always predict up' on direction",
+    "Crash classifier AUC above 0.5",
+    "Assign elevated risk before the 2008 decline",
+  ];
+
   return {
     trustworthy: failures.length === 0,
     failures,
-    criteria: [
-      "Beat the momentum baseline out of sample",
-      "Beat 'always predict up' on direction",
-      "Crash classifier AUC above 0.5",
-      "Assign elevated risk before the 2008 decline",
-    ],
+    criteria,
+    // Derived from what failed at THIS horizon. It used to say "The model does
+    // not work" at every horizon, and at 12 months it printed a 0.0% crash rate
+    // straight after "What actually followed was the crash".
     headline:
       failures.length === 0
-        ? "This model clears every pre-registered check. Treat it as weak evidence, not a prophecy."
-        : `The model does not work, and the clearest demonstration is 2008: trained only on data available at the ` +
-          `time, the best-scoring family went into the largest housing crash in modern history predicting ` +
+        ? "This model clears every check we fixed in advance. Treat it as weak evidence, not a prophecy."
+        : `At the ${horizon}-month horizon the model fails ${failures.length} of the ${criteria.length} checks we ` +
+          `fixed in advance. It had to pass all ${criteria.length} to be trusted. Going into the 2008 decline, trained only on data available at the time, the ` +
+          `best-scoring family predicted ` +
           `${bestPreCrash ? `${(bestPreCrash.predicted * 100).toFixed(0)}% growth` : "growth"}` +
           (spread && spread.high - spread.low > 0.01
-            ? ` (the three families spanned ${(spread.low * 100).toFixed(0)}% to ${(spread.high * 100).toFixed(0)}%, all of them positive)`
+            ? ` (the three families spanned ${(spread.low * 100).toFixed(0)}% to ${(spread.high * 100).toFixed(0)}%${spread.low > 0 ? ", all of them positive" : ""})`
             : "") +
-          ` and a ${pct(r.classifier.preCrashProbability)} chance of a decline. What actually followed was the ` +
-          `crash: ${pct(r.classifier.preCrashActual)} of those windows went on to fall ` +
-          `${Math.abs(DRAWDOWN_THRESHOLD * 100)}% or more. Turning points are exactly what you would want a ` +
-          `forecaster for, and they are exactly what it cannot see.`,
+          ` and a ${pct(r.classifier.preCrashProbability)} chance of a decline. ` +
+          (r.classifier.preCrashActual > 0
+            ? `What followed: ${pct(r.classifier.preCrashActual)} of those windows went on to fall ` +
+              `${Math.abs(DRAWDOWN_THRESHOLD * 100)}% or more. `
+            : `None of those windows at this horizon went on to fall ${Math.abs(DRAWDOWN_THRESHOLD * 100)}% or more, ` +
+              `so this horizon cannot show what the model missed. `) +
+          (r.classifier.preCrashProbability < r.classifier.preCrashActual
+            ? `Turning points are exactly what you would want a forecaster for, and they are exactly what it cannot see.`
+            : ""),
   };
 }
 

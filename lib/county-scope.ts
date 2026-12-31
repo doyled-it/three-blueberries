@@ -50,7 +50,7 @@ export function countyScope(county: CaCounty): CountyScope {
   const lastMonth = rows[rows.length - 1]![0];
   const staleness =
     lastMonth < "2025-06"
-      ? ` It also STOPS in ${YEAR(lastMonth)}: FHFA suppresses county-years with too few sales, so everything ` +
+      ? ` It also STOPS in ${YEAR(lastMonth)}: the FHFA county series has no later value, so everything ` +
         `downstream that says "today" means ${YEAR(lastMonth)} here.`
       : "";
 

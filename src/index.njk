@@ -15,8 +15,8 @@ description: "The real monthly cost of buying a house in California: property ta
     Named for the meme where boomers bought a house with a firm handshake and three blueberries.
   </p>
   <p class="hero__sub hero__sub--quiet">
-    Every other mortgage calculator is built to sell you a loan, and leaves things out. This shows the whole
-    bill, and cites every number.
+    Most mortgage calculators are built to sell you a loan, and many leave things out. This shows more of the
+    bill, cites its sources and marks its estimates.
   </p>
 </header>
 
@@ -24,7 +24,7 @@ description: "The real monthly cost of buying a house in California: property ta
      stands in for the live form on paper. -->
 <section id="printReport" class="print-report" aria-hidden="true"></section>
 
-<form id="scenario" class="panel" data-toc-label="The calculator">
+<form id="scenario" class="panel" data-toc-label="The calculator" autocomplete="off">
   <div class="grid">
     <fieldset>
       <legend>The house</legend>
@@ -39,7 +39,7 @@ description: "The real monthly cost of buying a house in California: property ta
       <input id="hoaMonthly" type="text" class="money" value="0" inputmode="numeric" />
 
       <label for="melloRoosAnnual">
-        Mello-Roos <span class="hint">per year, check the title report, it won't be on Zillow</span>
+        Mello-Roos <span class="hint">per year, check the title report; listings often leave it out</span>
       </label>
       <input id="melloRoosAnnual" type="text" class="money" value="0" inputmode="numeric" />
 
@@ -82,7 +82,7 @@ description: "The real monthly cost of buying a house in California: property ta
         </label>
         <label class="check">
           <input id="vaDisabilityExempt" type="checkbox" />
-          Service-connected disability rating <span class="hint">waives the funding fee entirely</span>
+          Service-connected disability rating <span class="hint">that pays compensation waives the funding fee</span>
         </label>
       </div>
     </fieldset>
@@ -155,8 +155,11 @@ description: "The real monthly cost of buying a house in California: property ta
     <button type="button" id="savePdf" class="link-btn">Save as PDF</button>
   </p>
   <p class="form-share-hint">
-    The link carries the whole scenario; nothing is sent anywhere. For the cleanest PDF, turn off
-    &ldquo;Headers and footers&rdquo; in the print dialog.
+    The link carries your figures from the form above, including income, debts and savings. They sit after
+    the #, a part your browser does not send to the server, but anyone you give the link to can read it. An
+    older link, with a ? before the values, has already sent them to the server by the time this page opens;
+    the page then moves them after the #. For the cleanest PDF, turn off &ldquo;Headers and footers&rdquo; in
+    the print dialog.
   </p>
 </form>
 
@@ -204,8 +207,8 @@ description: "The real monthly cost of buying a house in California: property ta
   <div id="recommendation" class="recommendation"></div>
 
   <p class="panel__sub">
-    "Rent is throwing money away" is mostly wrong. The honest version: net worth under both paths, with the
-    renter investing what the buyer sank into the house.
+    "Rent is throwing money away" is half right: it depends on how long you stay and what the money would earn elsewhere. The honest version: net worth under both paths, with the
+    renter investing all the cash the buyer paid at closing.
   </p>
 
   <div id="rentRatio" class="stats"></div>
@@ -267,6 +270,7 @@ description: "The real monthly cost of buying a house in California: property ta
   </label>
   <input id="holdYears" type="range" min="2" max="30" value="10" step="1" />
   <div id="holdVerdict" class="stats"></div>
+  <h4 class="chart-title">Years to stay before owning leads, if it does</h4>
   <div id="breakevenChart"></div>
   <p id="rentCapNote" class="field-note"></p>
   <details class="method">
@@ -286,6 +290,7 @@ description: "The real monthly cost of buying a house in California: property ta
     same shape, which is the argument.
   </p>
   <p class="scope-note" data-county-scope></p>
+  <p id="dataThrough" class="scope-note"></p>
 
   <div id="history" class="history"></div>
 
@@ -305,7 +310,7 @@ description: "The real monthly cost of buying a house in California: property ta
     <ul id="signalCaveats" class="warnings"></ul>
   </details>
 
-  <h3 class="sub-head">We trained a forecaster. It doesn't work.</h3>
+  <h3 class="sub-head">We trained a forecaster. It isn't good enough to trust.</h3>
   <p class="panel__sub">
     Three model families, 20 metros, validated walk-forward on FHFA's quarterly index. It scores San Diego
     only, so it ignores the county selector and won't line up with the charts above. The number sits
@@ -345,14 +350,11 @@ description: "The real monthly cost of buying a house in California: property ta
 
       <label for="waitRent">Your rent while waiting <span class="hint">follows the form above until you change it</span></label>
       <input id="waitRent" type="text" class="money" value="2,750" inputmode="numeric" />
-
-      <label for="waitSavings">Extra saved per month <span class="hint">goes to the down payment</span></label>
-      <input id="waitSavings" type="text" class="money" value="1,000" inputmode="numeric" />
     </div>
   </div>
 
   <div id="waiting" class="stats"></div>
-  <h4 class="chart-title">The cost of waiting, and when it pays off</h4>
+  <h4 class="chart-title" id="waitingChartTitle">If prices fall 25% over 36 months</h4>
   <div id="waitingChart"></div>
   <p id="waitingVerdict" class="verdict"></p>
   <ul id="waitingCaveats" class="warnings"></ul>
@@ -361,7 +363,7 @@ description: "The real monthly cost of buying a house in California: property ta
 <section class="panel panel--explore">
   <h2>Why does everyone else seem to manage?</h2>
   <p class="panel__sub">
-    Almost never because they out-earn you. Here's what the person already living in this house pays.
+    Here's what the person already living in this house pays.
   </p>
   <p class="scope-note" data-county-scope></p>
 

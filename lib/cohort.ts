@@ -11,7 +11,7 @@
  */
 
 import { balanceAfter, monthlyPayment } from "./amortization.ts";
-import { PROP_13_MAX_ANNUAL_GROWTH } from "./data/ca-property.ts";
+import { CA_HOMEOWNERS_EXEMPTION, PROP_13_MAX_ANNUAL_GROWTH } from "./data/ca-property.ts";
 import { DEFAULT_COUNTY, historyFor, type HistoryRow } from "./data/history.ts";
 import type { CaCounty } from "./data/ca-loan-limits.ts";
 
@@ -22,6 +22,12 @@ export interface CohortInput {
   currentRate: number;
   downPercent: number;
   propertyTaxRate: number;
+  /**
+   * Whether the form claims the homeowners' exemption. It comes off the assessed
+   * value for the visitor and for the earlier buyer alike, so "you would pay"
+   * matches the figure elsewhere on the page.
+   */
+  claimHomeownersExemption?: boolean;
   /** The month an earlier buyer purchased, e.g. "2019-06". */
   purchaseMonth: string;
   /** Whose price history to scale back along. Defaults to the site default. */
@@ -184,11 +190,12 @@ export function compareToCohort(input: CohortInput): CohortComparison | null {
     theirPi = monthlyPayment(theirLoan, effectiveRate, 30);
   }
 
-  const theirTax = (assessedValueNow * propertyTaxRate) / 12;
+  const exemption = input.claimHomeownersExemption ? CA_HOMEOWNERS_EXEMPTION : 0;
+  const theirTax = (Math.max(assessedValueNow - exemption, 0) * propertyTaxRate) / 12;
 
   const yourLoan = currentPrice * (1 - downPercent);
   const yourPi = monthlyPayment(yourLoan, currentRate, 30);
-  const yourTax = (currentPrice * propertyTaxRate) / 12;
+  const yourTax = (Math.max(currentPrice - exemption, 0) * propertyTaxRate) / 12;
 
   // Decompose the P&I gap into "rate" and "price" components by asking what your
   // loan would cost at their rate. The remainder is attributable to loan size.

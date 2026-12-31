@@ -6,6 +6,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Before anything is fetched. An old scenario link holds income and
+         savings in its query, and no later request should repeat them. -->
+    <meta name="referrer" content="no-referrer" />
     <title>{{ pageTitle }}</title>
     <meta name="description" content="{{ pageDescription }}" />
     <link rel="canonical" href="{{ canonical }}" />
@@ -108,18 +111,21 @@
       {{ content | safe }}
       <footer class="site-footer">
         <p class="site-footer__terms">
-          Every figure traces to a source, and anything estimated says so. Not advice, and not a quote: only a
+          Every figure cites its source or is marked as an estimate. Not advice, and not a quote: only a
           lender's Loan Estimate is that. Nothing you type is sent anywhere, no account, no email gate, no
-          analytics, no third-party request of any kind. Every calculation runs in this tab, and the only thing
-          the page fetches is today's mortgage rate.
+          analytics, no third-party script or font or image. Every calculation runs in this tab. Apart from its own
+          files, the page asks this site for one thing: today's mortgage rate. Cloudflare hosts the site and
+          sees those requests, as any web host would. If a page or file fails to load, your browser may report the
+          failure to Cloudflare, and that report can include the page address.
         </p>
         <div class="site-footer__by">
           <p class="site-footer__credit">
             Built by <a href="{{ site.author.url }}" rel="author">{{ site.author.name }}</a>, who wanted this to
-            exist and could not find it. Free, no ads, nothing sold. The whole thing is
-            <a href="{{ site.repo.url }}" rel="noopener" target="_blank">open source</a> under the
+            exist and could not find it. Free, no ads, nothing sold. The
+            <a href="{{ site.repo.url }}" rel="noopener" target="_blank">source is public</a> under the
             <a href="{{ site.repo.license.url }}" rel="license noopener" target="_blank">{{ site.repo.license.name }}</a>,
-            so anyone can check the arithmetic, and anything built on it has to stay open too.
+            so anyone can check the arithmetic. Run a changed version for others and you have to publish your
+            changes, and you may not sell it.
           </p>
           <nav class="site-footer__links" aria-label="Elsewhere">
             <a href="/how-its-calculated/">How it's calculated</a>

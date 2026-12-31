@@ -20,7 +20,7 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     <h1>How every number is calculated</h1>
     <p class="hero__sub">
       The whole point is that you can check the arithmetic. Here it is, formula by formula, each with its source
-      and the code that runs it. Nothing here is proprietary: every line is an agency's published rule or plain algebra.
+      and the code that runs it. Every formula is plain algebra or an agency's published rule. Inputs marked as estimates are our own assumptions.
     </p>
   </header>
 
@@ -39,7 +39,7 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       <li><a href="#debt-to-income-and-the-income-a-house-ne">Debt-to-income, and the income a house needs</a></li>
       <li><a href="#va-residual-income">VA residual income</a></li>
       <li><a href="#rent-versus-buy-two-net-worth-paths">Rent versus buy: two net-worth paths</a></li>
-      <li><a href="#the-mortgage-interest-deduction">The mortgage interest deduction</a></li>
+      <li><a href="#the-mortgage-interest-deduction">What owning does to your tax bill</a></li>
       <li><a href="#what-can-you-actually-afford">What can you actually afford?</a></li>
       <li><a href="#buying-power-the-payment-formula-inverte">Buying power: the payment formula, inverted</a></li>
       <li><a href="#saving-the-deposit-with-rent-rising">Saving the deposit, with rent rising</a></li>
@@ -60,7 +60,7 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
   <section class="formula-block" id="the-two-totals">
     <h2>The two totals</h2>
     <p>
-      Every other calculator shows one number. This shows two, and the gap is the reason the project exists. The
+      Most calculators show one number. This shows two, and the gap is the reason the project exists. The
       <strong>lender total</strong> is what underwriting counts; the <strong>true total</strong> adds the one thing
       it doesn't, the maintenance you'll actually spend.
     </p>
@@ -149,23 +149,33 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
   <section class="formula-block" id="fha-mortgage-insurance">
     <h2>FHA mortgage insurance</h2>
     <p>
-      FHA charges an <strong>upfront</strong> premium of 1.75% of the loan, financed into the balance, plus an
-      <strong>annual</strong> premium paid monthly. The annual rate depends on the term and loan-to-value; for a
-      standard 30-year loan it is 0.55% above 95% LTV and 0.50% below.
+      FHA charges an <strong>upfront</strong> premium of 1.75% of the base loan, financed into the balance, plus an
+      <strong>annual</strong> premium paid monthly. The annual rate depends on the term, loan-to-value and loan size.
+      For a 30-year base loan up to $726,200 it is 0.55% above 95% LTV and 0.50% below; above $726,200 it is 0.75%
+      and 0.70%. The handbook's table still prints $726,200, although Mortgagee Letter 2023-05 calls that threshold
+      the national conforming loan limit, which is now higher. This page follows the printed table.
     </p>
     <math display="block">
       <mrow>
         <msub><mi>MIP</mi><mtext>mo</mtext></msub><mo>=</mo>
-        <mfrac><mrow><mi>rate</mi><mo>·</mo><mi>P</mi></mrow><mn>12</mn></mfrac>
+        <mfrac><mrow><mi>rate</mi><mo>·</mo><msub><mi>L</mi><mtext>base</mtext></msub></mrow><mn>12</mn></mfrac>
       </mrow>
     </math>
+    <p>
+      <em>L</em><sub>base</sub> is the loan before the financed upfront premium, which the regulation leaves out of
+      the annual premium. HUD refigures the annual premium each year on the average balance, so it falls as you pay
+      the loan down. This page charges the first year's figure throughout, which overstates later years.
+    </p>
     <p>
       The part that hurts is the <strong>duration</strong>, and it turns on the down payment, not equity: under 10%
       down, the premium runs for the <em>life of the loan</em>: no equity level removes it, and the only exit is
       refinancing off FHA. 10% or more down buys an exit at 11 years.
     </p>
     <p class="source">
-      HUD Mortgagee Letter 2023-05.
+      <a href="https://www.hud.gov/sites/dfiles/OCHCO/documents/2023-05hsgml.pdf">HUD Mortgagee Letter 2023-05</a>;
+      <a href="https://www.hud.gov/hud-partners/single-family-handbook-4000-1">HUD Handbook 4000.1, Appendix 1.0</a>
+      (handbook revised 12 August 2026);
+      <a href="https://www.ecfr.gov/current/title-24/section-203.284">24 CFR 203.284</a>.
       <a href="{{ site.repo.url }}/blob/main/lib/data/programs.ts">programs.ts</a>
     </p>
   </section>
@@ -180,7 +190,7 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     </p>
     <p>
       It terminates at 78% LTV on the original schedule (appreciation does not count), or at the midpoint of the
-      term, whichever comes first. These are estimates, flagged as such: insurers don't publish their cards.
+      term, whichever comes first. These are estimates, flagged as such: they are not a quote from any one insurer's rate card.
     </p>
     <p class="source">
       Homeowners Protection Act of 1998; rate bands cross-checked against the Urban Institute.
@@ -193,15 +203,15 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     <h2>The VA funding fee</h2>
     <p>
       VA loans carry no mortgage insurance but a one-time funding fee, a percentage of the loan that scales with
-      the down payment and whether you have used a VA loan before. A service-connected disability rating at any
-      level waives it entirely.
+      the down payment and whether you have used a VA loan before. A service-connected disability that pays
+      compensation waives it.
     </p>
     <table class="method-table">
       <thead><tr><th>Down payment</th><th>First use</th><th>Subsequent use</th></tr></thead>
       <tbody>
-        <tr><td>0%</td><td>2.15%</td><td>3.30%</td></tr>
-        <tr><td>5–10%</td><td>1.50%</td><td>1.50%</td></tr>
-        <tr><td>10%+</td><td>1.25%</td><td>1.25%</td></tr>
+        <tr><td>Under 5%</td><td>2.15%</td><td>3.30%</td></tr>
+        <tr><td>5% to under 10%</td><td>1.50%</td><td>1.50%</td></tr>
+        <tr><td>10% or more</td><td>1.25%</td><td>1.25%</td></tr>
       </tbody>
     </table>
     <p class="source">
@@ -229,13 +239,23 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       </mrow>
     </math>
     <p>
-      FHFA floors at the full baseline; FHA floors at 65% of it. Below the ceiling the two diverge hard:
-      <strong>Stanislaus is $832,750 conforming and $545,100 FHA.</strong> Over its limit an FHA loan is not a
-      jumbo; it is simply not an FHA loan, and the engine carries both limits on every scenario so it can never
-      grab the wrong one.
+      FHFA floors at the full baseline; FHA floors at 65% of it. The baseline is $832,750 for 2026 and $855,400
+      for 2027. The FHA floor is $541,287 for 2026 and $556,010 for 2027, and the ceiling is $1,249,125 for 2026
+      and $1,283,100 for 2027. Below the ceiling the two diverge hard:
+      <strong>in 2026 Stanislaus is $832,750 conforming and $545,100 FHA; in 2027 it is $855,400 conforming and
+      $556,010 FHA.</strong> Over its limit an FHA loan is not a jumbo; it is simply not an FHA loan, and the
+      engine carries both limits on every scenario so it can never grab the wrong one.
+    </p>
+    <p>
+      Which year the calculator uses depends on the date on your device. Through 31 December 2026 it uses the 2026
+      limits and, if a loan is over one of them but within the published 2027 limit, says what the limit becomes on
+      1 January 2027. From 1 January 2027 it uses the 2027 limits. After 31 December 2027 it keeps using the 2027
+      limits and the 2027 federal tax figures, and says that newer ones may exist. FHFA's FAQ says the new conforming limit
+      takes effect on January 1 of the following year. HUD says its 2027 limits are effective for FHA case numbers
+      assigned on or after January 1, 2027.
     </p>
     <p class="source">
-      FHFA county file; HUD CHUMS master file.
+      FHFA county files for 2026 and 2027; HUD CHUMS master files for 2026 and 2027; HUD press release 26-103.
       <a href="{{ site.repo.url }}/blob/main/lib/data/ca-fha-limits.ts">ca-fha-limits.ts</a>
     </p>
   </section>
@@ -261,11 +281,12 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     </dl>
     <p>
       Mello-Roos is modeled as its own line, never folded into <math><mi>t</mi></math>, because doing so would
-      double-count and hide the single most invisible cost in California new construction.
+      double-count and hide a cost that is easy to miss in California new construction.
     </p>
     <p class="source">
-      California Constitution Article XIII A. County rates are hand-verified where we have them, and flagged as a
-      statewide fallback where we do not.
+      California Constitution Article XIII A. County rates are our own typical values (1.07% to 1.20% across the
+      counties we list, with local levies). We have not checked each one against the county's tax roll, and they are flagged as a statewide
+      fallback where we have no county figure.
       <a href="{{ site.repo.url }}/blob/main/lib/data/ca-property.ts">ca-property.ts</a>
     </p>
   </section>
@@ -284,8 +305,8 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     </math>
     <dl class="symbols">
       <dt>D</dt><dd>the down payment; plus any upfront fee you pay in cash rather than finance</dd>
-      <dt>0.025 · V</dt><dd>closing costs, estimated at 2.5% of price: lender fees, appraisal, title, escrow</dd>
-      <dt>6T + 3I</dt><dd>six months of property tax and three of insurance, collected to open the impound account</dd>
+      <dt>0.025 · V</dt><dd>closing costs, estimated at 2.5% of price: lender fees, appraisal, title, escrow fees</dd>
+      <dt>6T + 3I</dt><dd>six months of property tax and three of insurance, prepaid into the escrow (impound) account. It is cash you need at closing, but it stays your money</dd>
     </dl>
     <p class="source">
       Closing costs and impound months are estimates, flagged as such.
@@ -320,12 +341,30 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       </mrow>
     </math>
     <p>
-      Ceilings run about 45% conventional, 43–57% FHA. VA is the exception: it has no hard ceiling, and its 41%
-      figure is a guideline, so for a VA loan the binding test is residual income, below, and the income figure is
-      solved from that instead.
+      Ceilings run about 45% conventional, 43–57% FHA. VA is the exception: it has no hard ceiling. It has two
+      standards, a 41% debt-to-income ratio and a residual income minimum (below), and ordinarily a veteran must meet
+      both, though missing one does not automatically disqualify
+      (<a href="https://www.ecfr.gov/current/title-38/chapter-I/part-36/subpart-B/section-36.4340">38 CFR 36.4340(c)</a>).
+      The ratio is rounded to the nearest whole percent first, so 41.4% meets the standard and 41.5% does not. This
+      page also draws its own line at 60% debt-to-income for VA, and the income it names is the higher of what the
+      residual test needs and what gets under that line.
+    </p>
+    <p>
+      The answer at the top tests FHA's entry rules before it looks at debt-to-income, because a low ratio does not
+      rescue a loan the program will not insure. A base loan above the county's FHA limit is a no. So is a deposit
+      under 3.5% of the price, a deposit under 10% at a credit score of 500 to 579 (the loan is capped at 90% of the
+      price), and any score under 500. For every loan type, a "yes" says only that debt-to-income is within the
+      ceiling. For VA it also means residual income passes. It does not say a lender will approve the loan. A ratio
+      over the ceiling is not a "no" on its own: it becomes one only when debt payments reach your whole income, a
+      conventional ratio is over 50%, or VA residual income fails on a ratio that rounds to 42% or more, which
+      misses both VA standards. If VA residual income fails while the ratio meets 41%, the answer is "only if": the
+      loan may be approved with a justification from the underwriter's supervisor, which is an exception and not
+      something to count on. We did not source a lender minimum deposit or credit score for conventional loans, so
+      none is applied.
     </p>
     <p class="source">
-      Fannie Mae Selling Guide B3-6-02; HUD Handbook 4000.1.
+      Fannie Mae Selling Guide B3-6-02; HUD Handbook 4000.1 (Update 18, last revised August 12, 2026): the 3.5%
+      minimum required investment, the 90% limit at scores of 500 to 579, and the 500 floor.
       <a href="{{ site.repo.url }}/blob/main/lib/mortgage.ts">mortgage.ts</a>
     </p>
   </section>
@@ -334,9 +373,8 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
   <section class="formula-block" id="va-residual-income">
     <h2>VA residual income</h2>
     <p>
-      VA does not underwrite on debt-to-income; it underwrites on what is left over each month after everything.
-      That residual has to clear a regional minimum, and California is in the West region, which has the highest
-      minimums in the country.
+      Beside the debt-to-income ratio, VA looks at what is left over each month after everything. That residual has
+      a regional minimum, and California is in the West region, which has the highest minimums in the country.
     </p>
     <math display="block">
       <mrow>
@@ -351,13 +389,13 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     <dl class="symbols">
       <dt>Y<sub>mo</sub></dt><dd>gross monthly income across all earners</dd>
       <dt>Tax</dt><dd>estimated income-tax withholding</dd>
-      <dt>0.14 · ft²</dt><dd>VA's fixed utility allowance, 14¢ per square foot per month</dd>
+      <dt>0.14 · ft²</dt><dd>our estimate of maintenance and utilities, 14¢ per square foot per month; VA's regulation asks lenders for a realistic figure for the property</dd>
     </dl>
     <p>
       This is why a VA borrower can be approved at a debt-to-income ratio that would sink a conventional loan, and
       why the 41% figure you may have heard is a guideline, not a cap.
       <a href="{{ site.repo.url }}/blob/main/lib/mortgage.ts">mortgage.ts</a>,
-      VA Lender's Handbook M26-7 ch. 4.
+      <a href="https://www.ecfr.gov/current/title-38/chapter-I/part-36/subpart-B/section-36.4340">38 CFR 36.4340(e)</a>.
     </p>
   </section>
 
@@ -373,10 +411,11 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
         <msub><mi>W</mi><mtext>buy</mtext></msub><mo>=</mo>
         <mi>V</mi><mo>(</mo><mn>1</mn><mo>−</mo><mi>s</mi><mo>)</mo>
         <mo>−</mo><mi>B</mi>
+        <mo>+</mo><mi>E</mi>
       </mrow>
     </math>
     <p>
-      The <strong>renter</strong> invests the money the buyer sank into the house, and every month adds or
+      The <strong>renter</strong> invests all the cash the buyer handed over at closing, and every month adds or
       withdraws the difference in the two paths' cash costs, compounding at the investment return:
     </p>
     <math display="block">
@@ -392,9 +431,15 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       then renting reclaims the lead. So the panel reports whether owning is ahead <em>at your hold year</em>, not
       merely whether it ever crossed.
     </p>
+    <p>
+      <strong>Two taxes are left out.</strong> The return on invested money is counted before tax, which favours renting.
+      No tax is taken on a gain when the house is sold, though the IRS excludes at most $250,000 of it, or $500,000
+      filing jointly (<a href="https://www.irs.gov/publications/p523">Publication 523</a>), which favours owning.
+    </p>
     <dl class="symbols">
       <dt>V, B</dt><dd>the home value and loan balance that year</dd>
       <dt>s</dt><dd>selling costs, 6% by default</dd>
+      <dt>E</dt><dd>the prepaid tax and insurance in escrow, returned to the owner without interest, so it is not counted as money spent</dd>
       <dt>c<sub>own</sub>, c<sub>rent</sub></dt><dd>the monthly cost of owning (net of the tax deduction) and of renting</dd>
     </dl>
     <p class="source">
@@ -407,29 +452,60 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
 
   <!-- 7. The mortgage interest deduction -->
   <section class="formula-block" id="the-mortgage-interest-deduction">
-    <h2>The mortgage interest deduction</h2>
+    <h2>What owning does to your tax bill</h2>
     <p>
-      Only the interest above the standard deduction is worth anything, and only on the first $750,000 of debt.
-      The relief in a year is:
+      There is no tax rate in this model. Relief is the difference between two tax bills for the same household:
+      one taking the standard deduction, one itemising with the house. A big deduction can drop part of your income
+      into a lower bracket, so the saving is less than interest times your top rate.
     </p>
     <math display="block">
       <mrow>
         <mi>Relief</mi><mo>=</mo>
-        <mi>τ</mi><mo>·</mo>
-        <mi>max</mi><mo>(</mo><mn>0</mn><mo>,</mo>
-        <mi>min</mi><mo>(</mo><msub><mi>i</mi><mtext>ded</mtext></msub><mo>,</mo>
-        <msub><mi>i</mi><mtext>ded</mtext></msub><mo>+</mo><mi>O</mi><mo>−</mo><mi>S</mi><mo>)</mo><mo>)</mo>
+        <mi>Tax</mi><mo>(</mo><mi>standard deduction</mi><mo>)</mo><mo>−</mo>
+        <mi>Tax</mi><mo>(</mo><mi>itemised with the house</mi><mo>)</mo>
       </mrow>
     </math>
+    <p>
+      It is worked out for California first, because the federal bill deducts the California tax you paid, then for
+      the IRS, and the two are added. One earner is taken to file single and two to file jointly. The result is shown
+      beside the rent-vs-buy figures with its share of the first year's interest, the filing status and the tax years used.
+    </p>
     <dl class="symbols">
-      <dt>τ</dt><dd>combined marginal tax rate</dd>
-      <dt>i<sub>ded</sub></dt><dd>deductible interest, capped at the share of the loan under $750,000</dd>
-      <dt>O</dt><dd>other itemized deductions</dd>
-      <dt>S</dt><dd>the standard deduction for your filing status</dd>
+      <dt>Federal</dt><dd>the brackets and standard deduction for the year the purchase falls in, with the same 1 January switch as the loan limits. Interest counts only on the first $750,000 of debt. State and local tax, California income tax plus property tax, is deductible up to the SALT cap, which shrinks above about $500,000 of income.</dd>
+      <dt>California</dt><dd>the newest FTB rate schedule we could open (2026), the California standard deduction, interest on the first $1,000,000 of debt, and property tax. California allows no deduction for state income tax and has not adopted the SALT cap.</dd>
     </dl>
+    <p>
+      <strong>High incomes.</strong> Two rules take deductions back, and both are applied. Federally, itemised
+      deductions fall by 2/37 of the lesser of the deductions or the income above where the 37% bracket begins
+      (26 U.S.C. §68 as amended by Public Law 119-21). In California they fall by the lesser of 80% of the deductions or 6% of adjusted
+      gross income over a threshold ($252,203 single, $504,411 joint). Those are the 2025 thresholds, the newest the
+      FTB has printed, and they are not indexed here. California's 1% tax on taxable income over $1,000,000 is
+      added to the tax on both sides.
+    </p>
+    <p>
+      <strong>Left out, and which way each pushes the answer.</strong> Wages stand in for adjusted gross income, so
+      pre-tax savings are ignored: a household that defers income pays less tax and gets less from owning, so relief
+      is slightly overstated. California state disability insurance, which is deductible on the federal return, is
+      left out, which understates relief for households under the SALT cap by a few hundred dollars. Brackets and
+      income are held flat for the whole stay, though both really move. The property tax used is the one the cost
+      breakdown charges, including the $7,000 homeowners' exemption when you claim it. On a loan above the debt limits,
+      the share of interest that counts is worked from the starting balance rather than the year's average, which
+      understates relief slightly.
+    </p>
     <p class="source">
-      Internal Revenue Code §163(h); the 2026 standard deduction and SALT cap.
-      <a href="{{ site.repo.url }}/blob/main/lib/data/federal-tax.ts">federal-tax.ts</a>
+      Internal Revenue Code §163(h). Federal brackets and standard deduction:
+      <a href="https://www.irs.gov/pub/irs-drop/rp-25-32.pdf">Rev. Proc. 2025-32</a> for 2026 and
+      <a href="https://www.irs.gov/pub/irs-drop/rp-26-35.pdf">Rev. Proc. 2026-35</a> for 2027. SALT cap:
+      <a href="https://www.govinfo.gov/content/pkg/PLAW-119publ21/pdf/PLAW-119publ21.pdf">Public Law 119-21, section 70120</a>.
+      California:
+      <a href="https://www.ftb.ca.gov/forms/2026/2026-540-tax-rate-schedules.pdf">2026 rate schedules</a>,
+      <a href="https://www.ftb.ca.gov/about-ftb/newsroom/tax-news/2026/10.html">FTB Tax News, October 2026</a> for the 2026 standard deduction,
+      <a href="https://www.ftb.ca.gov/forms/2025/2025-540-booklet.pdf">2025 Form 540 booklet</a> for the itemised limit,
+      <a href="https://www.ftb.ca.gov/forms/2026/2026-540-es-instructions.pdf">Form 540-ES instructions</a> for the 1% tax,
+      <a href="https://www.law.cornell.edu/uscode/text/26/68">26 U.S.C. §68</a> and
+      <a href="https://www.ftb.ca.gov/forms/2025/2025-1001-publication.pdf">FTB Publication 1001</a>.
+      The 2027 federal figures apply from 1 January 2027.
+      <a href="{{ site.repo.url }}/blob/main/lib/data/income-tax.ts">income-tax.ts</a>
     </p>
   </section>
 
@@ -547,7 +623,9 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     </p>
     <p>
       This is what makes the crash presets each county's own: "the shallowest of the 3 declines on record" is
-      derived, never written down, because 17 counties have one decline and 16 have three.
+      derived, never written down, because 17 counties have one decline and 16 have three. Some early-1980s declines in
+      the FHFA metro series come from single-quarter data spikes, so the counts and the earliest declines should be
+      read with that in mind.
       <a href="{{ site.repo.url }}/blob/main/lib/history.ts">history.ts</a>
     </p>
   </section>
@@ -556,23 +634,29 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
   <section class="formula-block" id="should-you-wait-for-a-crash">
     <h2>Should you wait for a crash?</h2>
     <p>
-      Waiting has a cost the "just wait" crowd never counts: the rent you pay and the principal you don't pay down
-      while you wait. It also has a benefit nobody counts: a permanently lower Prop 13 basis. The break-even is how
-      long the monthly saving takes to repay the rent burned getting there.
+      The comparison uses the same ownership costs as rent-vs-buy, from the same code: interest, property tax,
+      mortgage insurance when there is any, insurance, upkeep and any HOA, less tax relief. Upkeep follows the scenario's prices: in the fall case the buy-now house loses the set depth in a straight line to the bottom and then stays flat, and the later buyer's house stays flat; with no fall both houses keep appreciating at the rent-vs-buy rate. Principal is not a cost, because it comes back as equity.
+      Waiting pays rent instead, then pays closing costs a second time when you buy at the bottom. Both paths share
+      one monthly budget, and whatever one does not spend earns the investment return set in the rent-vs-buy panel.
     </p>
     <math display="block">
       <mrow>
-        <msub><mi>months</mi><mtext>break-even</mtext></msub><mo>=</mo>
-        <mfrac>
-          <msub><mi>rent</mi><mtext>waiting</mtext></msub>
-          <msub><mi>saving</mi><mtext>monthly</mtext></msub>
-        </mfrac>
+        <msub><mi>cash</mi><mi>m</mi></msub><mo>=</mo>
+        <msub><mi>cash</mi><mrow><mi>m</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>(</mo><mn>1</mn><mo>+</mo><mi>g</mi><mo>)</mo>
+        <mo>+</mo><msub><mi>outgo</mi><mtext>owning now</mtext></msub><mo>−</mo><msub><mi>outgo</mi><mtext>waiting</mtext></msub>
       </mrow>
     </math>
     <p>
-      The surprising result, pinned by a test: because the lower assessed value follows you for as long as you
-      own, Prop 13 raises the crash size at which waiting finally beats buying now. Price is not payment, and a
-      decline that arrives with rate relief is worth far less than the same decline at today's rate.
+      The waiter starts with the deposit, closing costs and prepaid amounts the buyer handed over, and
+      <em>g</em> is the monthly return. Waiting's outgo is rent until you buy, then the new owner's payment and costs,
+      and the second closing comes out of the cash. Waiting is ahead by its net worth less the other path's: cash
+      against house value less loan before you buy, and cash plus the difference in the two loan balances after.
+    </p>
+    <p>
+      The result is reported 60 months after you buy at the bottom, so the horizon is the months to the bottom plus five years (63 months to the bottom is 10 years 3 months from today), next to the same figure for prices that do not
+      fall and keep rising at the rent-vs-buy appreciation. The first number holds only if the fall arrives at the size
+      and on the schedule you chose; the second is what waiting costs if it does not. A lower purchase price also
+      locks a lower Prop 13 assessed value and rebuilds the tax relief at the smaller loan.
       <a href="{{ site.repo.url }}/blob/main/lib/history.ts">history.ts</a>
     </p>
   </section>
@@ -596,8 +680,8 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     </math>
     <p>
       The decomposition is asserted to sum to the total in the tests, so the three bars can never quietly stop
-      adding up. It also credits the earlier buyer with any refinance into the 2020–21 cheap-money window, if they
-      already owned when it opened.
+      adding up. It also credits any earlier buyer who bought before the cheapest quarter of the 2020–21 window with
+      a refinance at that quarter's rate, at no cost.
       <a href="{{ site.repo.url }}/blob/main/lib/cohort.ts">cohort.ts</a>
     </p>
   </section>
@@ -626,7 +710,19 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     <p>
       A handful of declines is not enough to fit anything to, and the effective <math><mi>n</mi></math> is printed
       precisely so nobody quotes the inflated one. The forecaster built on this data is shipped
-      <em>failing its own pre-registered tests</em>, on purpose.
+      <em>failing the tests we wrote down before looking at the result</em>, on purpose.
+    </p>
+    <p>
+      Three rules for how the affordability panels read the record, all our own choices and not published
+      thresholds. First, every figure is dated. The county records end at their last data period (March 2026 for most
+      counties), at that period's rate. Beside it each panel gives a second figure at the newest Freddie Mac weekly
+      average, with its date, holding price and income at their last known values. That second figure is an
+      estimate. It never uses the rate slider. Second, the opening of "Is this the worst time in history to buy?"
+      follows the share of the county's own record that was cheaper than the newest figure: "No, but close" at 85%
+      and up, "No" from 50%, "No, cheaper than usual" below 50%, and "Yes" only when it is the worst on record.
+      Third, each signal badge reads "high", "typical" or "low" against that series' own record, never up or down,
+      because a direction is a prediction this page has not tested. "High" is the top quarter of the record (75% of
+      readings or more were lower), "low" is the bottom quarter, and "typical" is between.
       <a href="{{ site.repo.url }}/blob/main/lib/signals.ts">signals.ts</a>
     </p>
   </section>
@@ -639,8 +735,8 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       what a county pays and how many years of that pay a house costs is
       <math><mrow><mi>r</mi><mo>=</mo><mo>+</mo><mn>0.71</mn></mrow></math>; between pay and price outright it is
       <math><mrow><mi>r</mi><mo>=</mo><mo>+</mo><mn>0.91</mn></mrow></math>. The better a county pays, the worse its
-      housing multiple: the raise does not get you in, it gets bid away. Both are the same Pearson coefficient as
-      above, computed at render time and pinned by tests.
+      housing multiple. This is one year (2023 income data) across 58 counties, an association and not proof of
+      cause. Both are the same Pearson coefficient as above, computed at render time and pinned by tests.
       <a href="{{ site.repo.url }}/blob/main/lib/where-it-works.ts">where-it-works.ts</a>
     </p>
   </section>
@@ -700,8 +796,8 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       don't have, and a faked number is what this project exists to avoid.
     </p>
     <p>
-      Every constant traces to a source with a real date and an honest label. The whole engine is a few thousand
-      lines of TypeScript with no dependencies, and it is <a href="{{ site.repo.url }}">open source</a>, so you can
+      Every constant carries a date and an honest label, and anything we estimated says so. The whole engine is a few thousand
+      lines of TypeScript with no dependencies, and <a href="{{ site.repo.url }}">its source is public</a>, so you can
       read all of it and check any of it.
     </p>
     <p class="method-page__back"><a href="/">← Back to the calculator</a></p>

@@ -2,12 +2,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-import { CA_COUNTIES, conformingLimitFor, type CaCounty } from "../lib/data/ca-loan-limits.ts";
+import { CA_COUNTIES, conformingLimitFor as conformingLimitInYear, type CaCounty } from "../lib/data/ca-loan-limits.ts";
+
+// These tests pin the 2026 figures, so they ask for 2026 explicitly. The date
+// changeover itself is tested in limit-year.test.ts.
+const CA_FHA_LIMITS = CA_FHA_LIMITS_BY_YEAR[2026];
+const FHA_NATIONAL_CEILING = FHA_NATIONAL_CEILING_BY_YEAR[2026];
+const FHA_NATIONAL_FLOOR = FHA_NATIONAL_FLOOR_BY_YEAR[2026];
+const fhaLimitFor = (county: CaCounty) => fhaLimitInYear(county, 2026);
+const conformingLimitFor = (county: CaCounty) => conformingLimitInYear(county, 2026);
 import {
-  CA_FHA_LIMITS,
-  FHA_NATIONAL_CEILING,
-  FHA_NATIONAL_FLOOR,
-  fhaLimitFor,
+  CA_FHA_LIMITS_BY_YEAR,
+  FHA_NATIONAL_CEILING_BY_YEAR,
+  FHA_NATIONAL_FLOOR_BY_YEAR,
+  fhaLimitFor as fhaLimitInYear,
 } from "../lib/data/ca-fha-limits.ts";
 import { countyTaxRate, hasCountySpecificTaxRate, DEFAULT_COUNTY_TAX_RATE } from "../lib/data/ca-property.ts";
 import { statutoryRentCap } from "../lib/data/ca-rent-cap.ts";
@@ -39,6 +47,7 @@ function input(county: CaCounty): ScenarioInput {
     termYears: 30,
     interestRate: 0.0666,
     creditScore: 740,
+    asOf: "2026-12-31",
     county,
     claimHomeownersExemption: true,
     hoaMonthly: 0,
@@ -234,7 +243,9 @@ test("no signal reading names a year that is not this county's own peak or troug
     const peakYear = peakMonth.slice(0, 4);
     const troughYear = troughMonth.slice(0, 4);
     for (const r of readings) {
-      for (const year of r.reading.match(/\b(19|20)\d{2}\b/g) ?? []) {
+      // A data date such as "as of March 2026" is the series' own date, not a claim about a year.
+      const withoutDataDates = r.reading.replace(/as of [A-Z][a-z]+ \d{4}/gi, "");
+      for (const year of withoutDataDates.match(/\b(19|20)\d{2}\b/g) ?? []) {
         assert.ok(
           year === peakYear || year === troughYear || year === "1990" || year === "2008",
           `${county}/${r.key} names ${year}; its peak is ${peakYear} and its trough is ${troughYear}`

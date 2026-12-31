@@ -13,7 +13,8 @@
  */
 
 import { balanceAfter, monthLtvReaches, monthlyPayment, totalInterest } from "./amortization.ts";
-import { conformingLimitFor, CONFORMING_BASELINE } from "./data/ca-loan-limits.ts";
+import { conformingLimitFor } from "./data/ca-loan-limits.ts";
+import { limitYearFor, effectiveDateLabel } from "./limit-year.ts";
 import { fairPlanRisk } from "./insurance.ts";
 import {
   CA_HOMEOWNERS_EXEMPTION,
@@ -27,13 +28,15 @@ import {
 } from "./data/ca-property.ts";
 import {
   DTI_CEILINGS,
-  FHA_NATIONAL_CEILING,
-  FHA_NATIONAL_FLOOR,
+  aboveCeilingClause,
+  FHA_NATIONAL_CEILING_BY_YEAR,
+  FHA_NATIONAL_FLOOR_BY_YEAR,
   FHA_UPFRONT_MIP_RATE,
   fhaLimitFor,
   PMI_AUTO_TERMINATION_LTV,
   PMI_REQUEST_CANCELLATION_LTV,
   VA_UTILITY_PER_SQFT,
+  vaRatioMeetsStandard,
   fhaAnnualMipRate,
   fhaMipDurationMonths,
   pmiAnnualRate,
@@ -83,10 +86,19 @@ export function deriveLoanFacts(input: ScenarioInput): LoanFacts {
     else financedUpfrontFee = fee;
   }
 
-  const conformingLimit = conformingLimitFor(input.county);
+  const choice = limitYearFor(input.asOf);
+  const limitYear = choice.year;
+  const conformingLimit = conformingLimitFor(input.county, limitYear);
   // FHA's limit is a different table entirely. Carry it on every scenario so the
   // FHA branch never has to reach for the conforming one by mistake again.
-  const fhaLimit = fhaLimitFor(input.county);
+  const fhaLimit = fhaLimitFor(input.county, limitYear);
+  const nextYear = choice.nextYear
+    ? {
+        year: choice.nextYear,
+        conformingLimit: conformingLimitFor(input.county, choice.nextYear),
+        fhaLimit: fhaLimitFor(input.county, choice.nextYear),
+      }
+    : null;
 
   return {
     basePrice: price,
@@ -99,10 +111,15 @@ export function deriveLoanFacts(input: ScenarioInput): LoanFacts {
     // LTV is measured on the base loan against purchase price, financed upfront
     // fees don't count against you for mortgage insurance pricing.
     ltv: price > 0 ? baseLoanAmount / price : 0,
+    limitYear,
+    newerLimitsMayExist: choice.newerMayExist,
     conformingLimit,
     exceedsConformingLimit: baseLoanAmount > conformingLimit,
     fhaLimit,
     exceedsFhaLimit: baseLoanAmount > fhaLimit,
+    fhaFloor: FHA_NATIONAL_FLOOR_BY_YEAR[limitYear],
+    fhaCeiling: FHA_NATIONAL_CEILING_BY_YEAR[limitYear],
+    nextYear,
   };
 }
 
@@ -118,18 +135,19 @@ export function computeMortgageInsurance(input: ScenarioInput, loan: LoanFacts):
       baseLoanAmount: loan.baseLoanAmount,
       ltv: loan.ltv,
       termYears: input.termYears,
-      conformingBaseline: CONFORMING_BASELINE,
     });
     const durationMonths = fhaMipDurationMonths(loan.ltv);
     return {
-      monthly: (loan.totalLoanAmount * rate) / 12,
+      // On the base loan: 24 CFR 203.284 leaves the financed upfront premium out.
+      monthly: (loan.baseLoanAmount * rate) / 12,
       annualRate: rate,
       endsAfterMonths: durationMonths,
       explanation:
-        durationMonths === null
+        (durationMonths === null
           ? `FHA annual MIP of ${pct(rate)} for the life of the loan. Because you put down less than 10%, there is no equity level that removes it. The only way out is refinancing off FHA entirely.`
-          : `FHA annual MIP of ${pct(rate)}, payable for 11 years because you put down 10% or more.`,
-      sourceIds: ["hud-ml-2023-05"],
+          : `FHA annual MIP of ${pct(rate)}, payable for 11 years because you put down 10% or more.`) +
+        ` It is charged on the loan before the financed upfront premium. HUD refigures it each year on a lower balance, which this page does not model, so later years are overstated.`,
+      sourceIds: ["hud-ml-2023-05", "hud-4000-1-appendix-1", "cfr-24-203-284"],
     };
   }
 
@@ -289,7 +307,7 @@ function buildLines(input: ScenarioInput, loan: LoanFacts, mi: MortgageInsurance
       sourceIds: mi.sourceIds,
       warning:
         input.loanType === "fha" && mi.endsAfterMonths === null
-          ? "This never goes away, over 30 years it's the largest avoidable cost of an FHA loan."
+          ? "This runs for the whole loan. You can end it only by refinancing or paying the loan off; 10% down would have ended it after 11 years."
           : undefined,
     });
   } else if (input.loanType === "va") {
@@ -327,12 +345,12 @@ function buildLines(input: ScenarioInput, loan: LoanFacts, mi: MortgageInsurance
     basis:
       input.melloRoosAnnual > 0
         ? `${money(input.melloRoosAnnual)}/year in CFD special tax, as entered.`
-        : "Entered as zero. Verify it, CFDs don't show on listing sites and are common in anything built after ~1982.",
+        : "Entered as zero. Verify it on the seller's property tax bill or the title report.",
     confidence: "user",
     sourceIds: ["mello-roos"],
     warning:
       input.melloRoosAnnual === 0
-        ? "Unverified. Mello-Roos runs from a few hundred to $10,000+/year and is invisible on Zillow. The title report has the real number."
+        ? "Unverified. Mello-Roos can run to thousands of dollars a year and is often left off listings. The title report has the real number."
         : undefined,
   });
 
@@ -344,7 +362,7 @@ function buildLines(input: ScenarioInput, loan: LoanFacts, mi: MortgageInsurance
     label: "Maintenance reserve",
     monthly: maintenanceAnnual / 12,
     annual: maintenanceAnnual,
-    basis: `${pct(maintenanceRate, 1)} of purchase price per year, the standard planning rule. No lender counts this and no calculator shows it, but the roof still ages.`,
+    basis: `${pct(maintenanceRate, 1)} of purchase price per year, the standard planning rule. No lender counts this and many calculators leave it out, but the roof still ages.`,
     confidence: "estimated",
     sourceIds: ["maintenance-reserve"],
   });
@@ -388,17 +406,17 @@ function computeCashToClose(input: ScenarioInput, loan: LoanFacts, lines: LineIt
       label: "Closing costs",
       monthly: 0,
       annual: closingCosts,
-      basis: `Estimated at ${pct(DEFAULT_CLOSING_COST_RATE, 1)} of purchase price: lender fees, appraisal, title, and the buyer's share of escrow.`,
+      basis: `Estimated at ${pct(DEFAULT_CLOSING_COST_RATE, 1)} of purchase price: lender fees, appraisal, title, and the buyer's share of the escrow company's fee.`,
       confidence: "estimated",
       sourceIds: ["ca-closing-costs"],
-      warning: "CA buyers typically land between 2% and 5%. Your Loan Estimate is the number that counts.",
+      warning: "A flat 2.5% estimate, not a quote. Your Loan Estimate is the number that counts.",
     },
     {
       key: "prepaidsAndImpounds",
-      label: "Prepaids & impound seeding",
+      label: "Prepaid property tax and insurance",
       monthly: 0,
       annual: impounds,
-      basis: `About ${IMPOUND_MONTHS_TAXES} months of property tax and ${IMPOUND_MONTHS_INSURANCE} months of insurance collected up front to open the escrow account.`,
+      basis: `About ${IMPOUND_MONTHS_TAXES} months of property tax and ${IMPOUND_MONTHS_INSURANCE} months of insurance collected up front to open the escrow account. It is still your money, so the rent comparison does not count it as spent.`,
       confidence: "estimated",
       sourceIds: ["ca-closing-costs"],
     },
@@ -437,18 +455,55 @@ function computeCashToClose(input: ScenarioInput, loan: LoanFacts, lines: LineIt
  * Used only for the VA residual income test, which requires an after-tax figure.
  * A real underwriter uses your actual withholding; this is a planning estimate.
  */
+const WITHHOLDING_BRACKETS: ReadonlyArray<{ from: number; to: number; rate: number }> = [
+  { from: 0, to: 60_000, rate: 0.18 },
+  { from: 60_000, to: 100_000, rate: 0.22 },
+  { from: 100_000, to: 150_000, rate: 0.25 },
+  { from: 150_000, to: 250_000, rate: 0.29 },
+  { from: 250_000, to: 400_000, rate: 0.33 },
+  { from: 400_000, to: Infinity, rate: 0.37 },
+];
+
 function estimateTaxWithholdingRate(grossAnnualIncome: number): number {
-  const brackets: ReadonlyArray<[number, number]> = [
-    [60_000, 0.18],
-    [100_000, 0.22],
-    [150_000, 0.25],
-    [250_000, 0.29],
-    [400_000, 0.33],
-  ];
-  for (const [ceiling, rate] of brackets) {
-    if (grossAnnualIncome < ceiling) return rate;
+  for (const b of WITHHOLDING_BRACKETS) {
+    if (grossAnnualIncome < b.to) return b.rate;
   }
   return 0.37;
+}
+
+/**
+ * The smallest whole-dollar income at or above `from` that passes `passes`.
+ * The page prints incomes rounded to dollars, so the figure it names has to
+ * pass when a reader types exactly that figure back in.
+ */
+function wholeDollarsThatPass(from: number, passes: (annual: number) => boolean): number {
+  if (!Number.isFinite(from)) return from;
+  let annual = Math.ceil(from);
+  for (let i = 0; i < 5_000 && !passes(annual); i++) annual += 1;
+  return annual;
+}
+
+/**
+ * The lowest gross annual income from which VA's residual test passes at that
+ * income AND at every higher one.
+ *
+ * The withholding estimate is a step function, so net pay drops when income
+ * crosses a bracket edge. The test can pass at $142,750 (25% withheld) and fail
+ * at $150,000 (29% withheld). Solving each bracket on its own, as this used to,
+ * named the $142,750 as the income that would do it, to someone already
+ * earning $150,000 who fails. A threshold only counts if everything above it
+ * passes too, so a bracket's solution is used only when the bracket above it
+ * passes from its first dollar.
+ */
+function vaResidualIncomeThreshold(netNeededMonthly: number): number {
+  let threshold = Infinity;
+  for (let i = WITHHOLDING_BRACKETS.length - 1; i >= 0; i--) {
+    const b = WITHHOLDING_BRACKETS[i]!;
+    const passesFrom = Math.max(b.from, (netNeededMonthly * 12) / (1 - b.rate));
+    if (passesFrom >= b.to) continue;
+    if (threshold === Infinity || threshold === b.to) threshold = passesFrom;
+  }
+  return threshold;
 }
 
 function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPayment: number): Qualification {
@@ -477,8 +532,8 @@ function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPaym
   // of whatever market you are in".
   if (input.loanType === "fha") {
     const maxPrice = loan.fhaLimit / 0.965;
-    const atCeiling = loan.fhaLimit >= FHA_NATIONAL_CEILING;
-    const atFloor = loan.fhaLimit <= FHA_NATIONAL_FLOOR;
+    const atCeiling = loan.fhaLimit >= loan.fhaCeiling;
+    const atFloor = loan.fhaLimit <= loan.fhaFloor;
     notes.push(
       `FHA caps your loan at ${money(loan.fhaLimit)} in ${input.county} County, about ${money(maxPrice)} of house at the ` +
         `3.5% minimum down. ` +
@@ -509,13 +564,18 @@ function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPaym
     passesDti: backEndDti <= dtiCeiling,
     dtiIsGuideline: false,
     incomeRequiredAnnual,
+    incomeToPassAnnual: wholeDollarsThatPass(
+      incomeRequiredAnnual,
+      (annual) => totalObligations / (annual / 12) <= dtiCeiling
+    ),
     notes,
   };
 
-  // VA's real test is residual income, not DTI. It has to GOVERN, not merely be
-  // reported alongside a DTI gate: this file used to fail a VA borrower at 45%
-  // DTI while the residual test on the same screen passed with $4,091 against a
-  // $990 requirement, and then told them they needed more income than they earn.
+  // VA has two standards, a 41% debt-to-income ratio and residual income, and
+  // failing one does not automatically disqualify (38 CFR 36.4340(c)). So 41%
+  // must not act as a gate on its own: this file used to fail a VA borrower at
+  // 45% DTI while the residual test on the same screen passed with $4,091 against
+  // a $990 requirement, and then told them they needed more income than they earn.
   if (input.loanType === "va") {
     const squareFeet = input.squareFeet ?? 1500;
     const utilityAllowance = squareFeet * VA_UTILITY_PER_SQFT;
@@ -531,53 +591,39 @@ function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPaym
       explanation:
         `VA requires ${money(required)}/month left over for a household of ${input.household.size} in the West region, ` +
         `the highest minimums in the country. After an estimated ${money(taxes)} in taxes, ${money(housingPayment)} in housing, ` +
-        `${money(input.household.monthlyDebts)} in other debt, and VA's fixed ${money(utilityAllowance)} utility allowance ` +
-        `(${squareFeet.toLocaleString("en-US")} sq ft at $${VA_UTILITY_PER_SQFT}/sq ft), you would have ${money(available)}.`,
+        `${money(input.household.monthlyDebts)} in other debt, and an estimated ${money(utilityAllowance)} for maintenance and utilities ` +
+        `(${squareFeet.toLocaleString("en-US")} sq ft at $${VA_UTILITY_PER_SQFT}/sq ft, our assumption: VA asks lenders for a ` +
+        `realistic figure for the property), you would have ${money(available)}.`,
     };
 
     qualification.dtiIsGuideline = true;
-    // Past DTI_CEILINGS.va.max VA underwriting stops being plausible even with
-    // residual income clearing, so that IS a wall. Between the guideline and
-    // that ceiling, residual income decides.
+    // DTI_CEILINGS.va.max is this page's own line, not a VA rule. Under it,
+    // passesDti follows residual income; the verdict separately reads whether a
+    // failing case still meets the 41% standard.
     qualification.passesDti = passes && backEndDti <= ceilingInfo.max;
-    qualification.incomeRequiredAnnual = vaIncomeRequired(
-      required,
-      housingPayment,
-      input.household.monthlyDebts,
-      utilityAllowance
+    qualification.incomeRequiredAnnual = vaResidualIncomeThreshold(
+      required + housingPayment + input.household.monthlyDebts + utilityAllowance
+    );
+    // The income to NAME: the higher of the residual figure and the income that
+    // brings the ratio to the page's own 60% line, in whole dollars, and checked
+    // against the same forward test it will be entered into.
+    const passesAt = (annual: number) =>
+      annual / 12 - (annual / 12) * estimateTaxWithholdingRate(annual) - housingPayment - input.household.monthlyDebts - utilityAllowance >=
+        required && totalObligations / (annual / 12) <= ceilingInfo.max;
+    qualification.incomeToPassAnnual = wholeDollarsThatPass(
+      Math.max(qualification.incomeRequiredAnnual, (totalObligations / ceilingInfo.max) * 12),
+      passesAt
     );
 
     notes.push(
-      `VA weighs residual income above DTI. Clearing it can carry an approval well past ${(dtiCeiling * 100).toFixed(0)}%; ` +
-        `failing it sinks one that looks fine. The income figure here is what VA's residual test needs, not what ` +
-        `${(dtiCeiling * 100).toFixed(0)}% DTI would need.`
+      `The income figure named here passes both the residual test and the ` +
+        `${(ceilingInfo.max * 100).toFixed(0)}% ceiling this page assumes, not what ${(dtiCeiling * 100).toFixed(0)}% DTI would need.`
     );
   }
 
   return qualification;
 }
 
-/**
- * Gross annual income that clears VA's residual requirement.
- *
- * Solved rather than closed-form because the withholding estimate is bracketed
- * on gross income, so the answer feeds its own input. Three passes converge to
- * well under a dollar.
- */
-function vaIncomeRequired(
-  residualRequired: number,
-  housingPayment: number,
-  monthlyDebts: number,
-  utilityAllowance: number
-): number {
-  const netNeeded = residualRequired + housingPayment + monthlyDebts + utilityAllowance;
-  let annual = netNeeded * 12;
-  for (let i = 0; i < 5; i++) {
-    const rate = estimateTaxWithholdingRate(annual);
-    annual = (netNeeded / (1 - rate)) * 12;
-  }
-  return annual;
-}
 
 // ---------------------------------------------------------------------------
 // Warnings
@@ -591,29 +637,46 @@ function buildWarnings(input: ScenarioInput, loan: LoanFacts, qualification: Qua
   // had a jumbo, checked against the wrong table entirely.
   if (loan.exceedsConformingLimit && input.loanType !== "va" && input.loanType !== "fha") {
     warnings.push(
-      `At ${money(loan.baseLoanAmount)}, this loan is above the ${money(loan.conformingLimit)} conforming limit for ${input.county} County, ` +
+      `At ${money(loan.baseLoanAmount)}, this loan is above the ${loan.limitYear} conforming limit of ${money(loan.conformingLimit)} for ${input.county} County, ` +
         `which makes it a jumbo. Expect stricter underwriting, a bigger down payment, cash reserves, and a rate that no longer ` +
-        `tracks the conforming market. Putting ${money(loan.baseLoanAmount - loan.conformingLimit)} more down would bring it back under.`
+        `tracks the conforming market. Putting ${money(loan.baseLoanAmount - loan.conformingLimit)} more down would bring it back under.` +
+        (loan.nextYear && loan.baseLoanAmount <= loan.nextYear.conformingLimit
+          ? ` On ${effectiveDateLabel(loan.nextYear.year)} the published conforming limit for ${input.county} County is ` +
+            `${money(loan.nextYear.conformingLimit)}, and this loan would be within it.`
+          : "")
     );
   }
 
   if (input.loanType === "fha" && loan.exceedsFhaLimit) {
     const over = loan.baseLoanAmount - loan.fhaLimit;
     warnings.push(
-      `At ${money(loan.baseLoanAmount)}, this is above FHA's ${money(loan.fhaLimit)} limit for ${input.county} County, so FHA will not ` +
+      `At ${money(loan.baseLoanAmount)}, this is above FHA's ${money(loan.fhaLimit)} limit for ${input.county} County in ${loan.limitYear}, so FHA will not ` +
         `insure it. That is not a jumbo, it is simply not an FHA loan: you would need ${money(over)} more down, or a different ` +
         `program. ` +
         (loan.fhaLimit < loan.conformingLimit
           ? `Note that FHA's limit here is ${money(loan.conformingLimit - loan.fhaLimit)} BELOW the ${money(loan.conformingLimit)} ` +
             `conforming limit, because the two agencies use different floors. A loan can clear conforming and fail FHA.`
-          : `FHA is at its national ceiling of ${money(FHA_NATIONAL_CEILING)} here, which is the most it will insure anywhere.`)
+          : loan.fhaLimit >= loan.fhaCeiling
+            ? `FHA is at its national ceiling of ${money(loan.fhaCeiling)} here, which is the most it will insure anywhere.`
+            : `The FHA and conforming limits are the same in this county.`) +
+        (loan.nextYear && loan.baseLoanAmount <= loan.nextYear.fhaLimit
+          ? ` On ${effectiveDateLabel(loan.nextYear.year)} the published FHA limit for ${input.county} County is ` +
+            `${money(loan.nextYear.fhaLimit)}, and this loan would be within it.`
+          : "")
     );
   }
 
   if (input.loanType === "va" && loan.exceedsConformingLimit) {
     warnings.push(
-      `This is above ${input.county} County's conforming limit of ${money(loan.conformingLimit)}, but VA borrowers with full entitlement ` +
+      `This is above ${input.county} County's ${loan.limitYear} conforming limit of ${money(loan.conformingLimit)}, but VA borrowers with full entitlement ` +
         `have had no loan limit since 2020. The limit still matters if your entitlement is partially used.`
+    );
+  }
+
+  if (loan.newerLimitsMayExist) {
+    warnings.push(
+      `The loan limits and federal tax figures here are the ${loan.limitYear} ones, the newest this page has. FHFA, HUD and ` +
+        `the IRS publish new figures each year, so newer limits and tax figures may exist. Check them before you rely on these.`
     );
   }
 
@@ -633,27 +696,36 @@ function buildWarnings(input: ScenarioInput, loan: LoanFacts, qualification: Qua
   // failure. Emitting the standard warning here told a borrower who clears VA's
   // actual test that they needed more income than they already earn.
   if (qualification.dtiIsGuideline) {
-    if (qualification.backEndDti > qualification.dtiCeiling) {
+    if (qualification.backEndDti > DTI_CEILINGS.va.max && qualification.residualIncome?.passes) {
+      warnings.push(
+        `At ${pct(qualification.backEndDti, 1)}, you are above VA's ${pct(qualification.dtiCeiling, 0)} guideline and above the ` +
+          `${pct(DTI_CEILINGS.va.max, 0)} ceiling this page assumes. VA sets no hard limit. Residual income passes by ` +
+          `${money(qualification.residualIncome.available - qualification.residualIncome.required)}/month, but this is not a ratio to count on.`
+      );
+    } else if (!vaRatioMeetsStandard(qualification.backEndDti)) {
       warnings.push(
         `At ${pct(qualification.backEndDti, 1)}, you are above VA's ${pct(qualification.dtiCeiling, 0)} guideline. That is not a cap. ` +
           (qualification.residualIncome?.passes
-            ? `Residual income is what VA actually underwrites, and this clears it by ` +
-              `${money(qualification.residualIncome.available - qualification.residualIncome.required)}/month. Expect the lender to ` +
-              `document the compensating factors rather than decline it.`
-            : `Residual income is what VA actually underwrites, and this does not clear it.`)
+            ? `Residual income clears VA's minimum by ` +
+              `${money(qualification.residualIncome.available - qualification.residualIncome.required)}/month. Under 38 CFR 36.4340, a loan over ` +
+              `${pct(qualification.dtiCeiling, 0)} may be approved with a written justification from the underwriter's supervisor, ` +
+              `which is not required when residual income exceeds the guideline by at least 20%.`
+            : `Residual income also misses VA's minimum.`)
       );
     }
   } else if (!qualification.passesDti) {
     warnings.push(
       `At ${pct(qualification.backEndDti, 1)}, your debt-to-income ratio is above the ${pct(qualification.dtiCeiling, 0)} ceiling this ` +
-        `program typically approves. You would need ${money(qualification.incomeRequiredAnnual)}/year, or less monthly debt, or a cheaper house.`
+        `page assumes. ${aboveCeilingClause(input.loanType, qualification.backEndDti)} You would need ${money(qualification.incomeToPassAnnual)}/year to get under ${pct(qualification.dtiCeiling, 0)}, ` +
+        `or less monthly debt, or a cheaper house.`
     );
   }
 
   if (qualification.residualIncome && !qualification.residualIncome.passes) {
     warnings.push(
-      `This fails VA's residual income test by ${money(qualification.residualIncome.required - qualification.residualIncome.available)}/month, ` +
-        `which matters more to a VA underwriter than the DTI ratio does.`
+      `This fails VA's residual income test by ${money(qualification.residualIncome.required - qualification.residualIncome.available)}/month. ` +
+        `Ordinarily a veteran must meet both that test and the ${pct(DTI_CEILINGS.va.typical, 0)} debt-to-income standard ` +
+        `(38 CFR 36.4340(c)).`
     );
   }
 

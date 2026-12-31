@@ -8,6 +8,7 @@
 import { evaluateScenario } from "../../lib/mortgage.ts";
 import { maxAffordablePrice } from "../../lib/affordability.ts";
 import { CA_COUNTIES } from "../../lib/data/ca-loan-limits.ts";
+import { localIsoDate } from "../../lib/limit-year.ts";
 import {
   caretAfterFormat,
   countDigits,
@@ -21,7 +22,9 @@ import {
   crashPresets,
   currentStatus,
   evaluateWaiting,
+  yearsAndMonths,
   waitingPath,
+  waitingCardNotes,
   findDrawdowns,
   historicalContext,
 } from "../../lib/history.ts";
@@ -55,6 +58,8 @@ import {
   RENT_VS_BUY_CAVEAT,
   breakevenByPrice,
   buyMinusRentAt,
+  chartMonthLabel,
+  chartYearOfLabel,
   buyZone,
   compareRentVsBuy,
   decide,
@@ -66,7 +71,10 @@ import {
   statutoryRentCap,
 } from "../../lib/rent-vs-buy.ts";
 import { bridgeScenario } from "../../lib/scenario-bridge.ts";
-import { recommend } from "../../lib/recommendation.ts";
+import { longDate, recordPeriod, type LatestRate } from "../../lib/latest-rate.ts";
+import { CALIFORNIA_ITEMISED_LIMIT_YEAR, CALIFORNIA_SCHEDULE_YEAR } from "../../lib/data/income-tax.ts";
+import { recommend, dtiCard, incomeCard, raceInputFor, raceNote, assumptionNote, residualCardTone } from "../../lib/recommendation.ts";
+import { vaRatioText } from "../../lib/data/programs.ts";
 import {
   attachChartHover,
   attachStackHover,
@@ -78,9 +86,12 @@ import {
   type StackColumn,
 } from "./chart.ts";
 import { attachToc, buildToc, renderToc } from "./toc.ts";
-import { applyScenarioFromUrl, writeScenarioToUrl } from "./permalink.ts";
+import { applyScenarioFromUrl, scenarioInHash, writeScenarioToUrl } from "./permalink.ts";
 import type { CaCounty } from "../../lib/data/ca-loan-limits.ts";
 import type { Confidence, LineItem, LoanType, ScenarioInput, ScenarioResult } from "../../lib/types.ts";
+
+// Read once, so a tab left open over New Year cannot mix two years on one page.
+const TODAY = localIsoDate(new Date());
 
 const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
 const pct = (n: number, places = 2) => (n * 100).toFixed(places) + "%";
@@ -108,6 +119,12 @@ const CONFIDENCE_LABEL: Record<Confidence, string> = {
 // Live rates
 // ---------------------------------------------------------------------------
 
+/**
+ * The newest Freddie Mac 30-year average, with its date. The affordability
+ * panels give a second figure at this rate. It is never the rate slider.
+ */
+let latestPublishedRate: LatestRate | null = null;
+
 async function loadRate(): Promise<void> {
   const note = $("rate-note");
   try {
@@ -120,6 +137,8 @@ async function loadRate(): Promise<void> {
       stale: boolean;
       source: { title: string; url: string; publisher: string };
     };
+
+    latestPublishedRate = { rate: data.thirtyYear, asOf: data.asOf };
 
     const input = $<HTMLInputElement>("interestRate");
     if (!input.dataset["touched"]) {
@@ -160,6 +179,9 @@ function readInput(): ScenarioInput {
     rateIsUserSupplied: $<HTMLInputElement>("interestRate").dataset["touched"] === "1",
     creditScore: num("creditScore", 740),
     county: $<HTMLSelectElement>("county").value as CaCounty,
+    // The visitor's local day picks the year of loan limits, so the page is
+    // right on both sides of 1 January without a redeploy.
+    asOf: TODAY,
     claimHomeownersExemption: $<HTMLInputElement>("homeownersExemption").checked,
     propertyTaxRate: taxRatePercent === undefined ? undefined : taxRatePercent / 100,
     insuranceAnnual: optionalNum("insuranceAnnual"),
@@ -253,7 +275,7 @@ function renderPrintReport(input: ScenarioInput, result: ScenarioResult): void {
   // and safe; the form-derived strings are escaped.
   const loan = escapeHtml(LOAN_LABEL[input.loanType] ?? input.loanType);
   const county = escapeHtml(input.county);
-  const today = escapeHtml(new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
+  const today = escapeHtml(new Date(`${TODAY}T00:00:00`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
 
   const facts: [string, string][] = [
     ["Purchase price", money(price)],
@@ -276,7 +298,7 @@ function renderPrintReport(input: ScenarioInput, result: ScenarioResult): void {
     </dl>
     <div class="print-report__totals">
       <div><span>Lender total</span><strong>${money(result.lenderMonthlyTotal)}/mo</strong><small>what a mortgage calculator shows you</small></div>
-      <div class="print-report__true"><span>True monthly cost</span><strong>${money(result.trueMonthlyTotal)}/mo</strong><small>what actually leaves your account</small></div>
+      <div class="print-report__true"><span>True monthly cost</span><strong>${money(result.trueMonthlyTotal)}/mo</strong><small>what actually leaves your account, on average, before tax relief</small></div>
     </div>`;
 }
 
@@ -315,7 +337,7 @@ function render(): void {
      </div>` +
     extraLines.map((l) => renderLine(l, true)).join("") +
     `<div class="total">
-       <span>True monthly cost, <em>what actually leaves your account</em></span>
+       <span>True monthly cost, <em>what actually leaves your account, on average, before tax relief</em></span>
        <strong>${money(result.trueMonthlyTotal)}/mo</strong>
      </div>`;
 
@@ -327,16 +349,14 @@ function render(): void {
   // Empty-state cards used to render a literal ", " as their value, which is the
   // separator from an earlier template left behind by an edit.
   const NOT_AVAILABLE = "&mdash;".replace("&mdash;", "—");
+  const { tone: dtiTone, note: dtiNote } = dtiCard(input, q);
+  const incomeNeeded = incomeCard(q);
 
   $("qualification").innerHTML = `
     <div class="stat">
       <span class="stat__label">Income needed for this house</span>
-      <span class="stat__value">${money(q.incomeRequiredAnnual)}<span class="stat__unit">/year</span></span>
-      <span class="stat__note">${
-        q.dtiIsGuideline
-          ? `To clear VA's residual income test, what VA actually underwrites. The ${pct(q.dtiCeiling, 0)} DTI figure is a guideline with no cap behind it.`
-          : `To stay at or under a ${pct(q.dtiCeiling, 0)} debt-to-income ratio.`
-      }</span>
+      <span class="stat__value">${money(incomeNeeded.annual)}<span class="stat__unit">/year</span></span>
+      <span class="stat__note">${incomeNeeded.note}</span>
     </div>
     <div class="stat">
       <span class="stat__label">Most house you can buy</span>
@@ -350,7 +370,7 @@ function render(): void {
                     afford.bindingConstraint === "residual-income"
                       ? "VA residual income"
                       : afford.bindingConstraint === "fha-limit"
-                        ? `FHA's loan limit for this county, not your income`
+                        ? `FHA's ${afford.scenario.loan.limitYear} loan limit for this county, not your income`
                         : "debt-to-income"
                   }`
             }. Needs ${money(afford.cashRequired)} cash` +
@@ -363,20 +383,16 @@ function render(): void {
     <div class="stat">
       <span class="stat__label">Cash to close</span>
       <span class="stat__value">${money(result.cashToClose.total)}</span>
-      <span class="stat__note">${money(result.cashToClose.downPayment)} down, plus closing costs and impounds.</span>
+      <span class="stat__note">${money(result.cashToClose.downPayment)} down, plus closing costs and prepaid tax and insurance.</span>
     </div>
-    <div class="stat ${q.dtiIsGuideline ? "" : q.passesDti ? "stat--pass" : "stat--fail"}">
+    <div class="stat ${dtiTone === "pass" ? "stat--pass" : dtiTone === "fail" ? "stat--fail" : dtiTone === "warn" ? "stat--warn" : ""}">
       <span class="stat__label">Your debt-to-income</span>
-      <span class="stat__value">${Number.isFinite(q.backEndDti) ? pct(q.backEndDti, 1) : NOT_AVAILABLE}</span>
-      <span class="stat__note">${
-        q.dtiIsGuideline
-          ? `VA's guideline is ${pct(q.dtiCeiling, 0)}, and it is not a ceiling. The card below is the test that decides.`
-          : `${q.passesDti ? "Within" : "Above"} the ${pct(q.dtiCeiling, 0)} ceiling for this program.`
-      }</span>
+      <span class="stat__value">${Number.isFinite(q.backEndDti) ? (q.dtiIsGuideline ? vaRatioText(q.backEndDti) : pct(q.backEndDti, 1)) : NOT_AVAILABLE}</span>
+      <span class="stat__note">${dtiNote}</span>
     </div>
     ${
       q.residualIncome
-        ? `<div class="stat stat--wide ${q.residualIncome.passes ? "stat--pass" : "stat--fail"}">
+        ? `<div class="stat stat--wide stat--${residualCardTone(input, q)}">
              <span class="stat__label">VA residual income</span>
              <span class="stat__value">${money(q.residualIncome.available)}<span class="stat__unit"> of ${money(q.residualIncome.required)} required</span></span>
              <span class="stat__note">${q.residualIncome.explanation}</span>
@@ -464,6 +480,7 @@ function renderCohort(input: ScenarioInput): void {
     currentRate: input.interestRate,
     downPercent: 0.2,
     propertyTaxRate: input.propertyTaxRate ?? countyTaxRate(input.county),
+    claimHomeownersExemption: input.claimHomeownersExemption,
   };
 
   // Rural counties are annual and several start in the 1990s, so the cohort
@@ -552,7 +569,7 @@ function renderCohort(input: ScenarioInput): void {
   // were too late to catch it is backwards. Three cases, not two.
   const boughtInWindow = purchaseMonth >= REFI_WINDOW.from && purchaseMonth <= REFI_WINDOW.to;
   const refiNote = c.refinancedMonth
-    ? ` and refinanced their remaining balance to ${pct(c.effectiveRate)} in ${longMonth(c.refinancedMonth)}. The cheapest month on record`
+    ? ` and refinanced their remaining balance to ${pct(c.effectiveRate)} in the quarter ending ${longMonth(c.refinancedMonth)}. The cheapest quarter on record`
     : boughtInWindow
       ? ` at ${pct(c.rateThen)}, straight into the cheap-money window, so they never needed to refinance`
       : ` at ${pct(c.rateThen)}, after the ${REFI_WINDOW.from.slice(0, 4)}-${REFI_WINDOW.to.slice(0, 4)} refinance window had closed`;
@@ -583,14 +600,14 @@ function renderCohort(input: ScenarioInput): void {
       <span class="stat__value">${money(c.prop13Advantage)}<span class="stat__unit">/mo</span></span>
       <span class="stat__note">
         They're assessed at ${money(c.assessedValueNow)}, their ${year} price grown 2%/year. You'd be assessed at
-        ${money(c.yourAssessedValue)}. This gap never closes; it widens.
+        ${money(c.yourAssessedValue)}. This gap keeps growing for as long as prices rise faster than 2% a year.
       </span>
     </div>`;
 
   $("cohortNotes").innerHTML = [
     `After ${c.yearsHeld.toFixed(0)} years they've captured ${money(c.equityGained)} in appreciation, which becomes the down payment on the next house. This is how repeat buyers outbid you. The median repeat buyer is 62 and arrives with equity, not salary.`,
-    `A second income moves this more than anything you can control. Most buyers have one: 61% are married couples.`,
-    `Prop 13 is why the gap is permanent. Their assessed value can rise at most 2% a year whatever the house is worth; yours resets to what you pay, the day you pay it.`,
+    `A second income raises what a household can borrow. In NAR's 2026 Profile of Home Buyers and Sellers, 47% of first-time buyers were married couples.`,
+    `Prop 13 is why the gap persists. Their assessed value can rise at most 2% a year whatever the house is worth; yours resets to what you pay, the day you pay it.`,
   ]
     .map((n) => `<li>${n}</li>`)
     .join("");
@@ -620,14 +637,14 @@ let lastHistoryAnchor: string | null = null;
 function renderHistory(county: CaCounty, anchorPrice: number): void {
   // Keyed on the anchor rather than a one-shot flag, so editing the price
   // actually redraws instead of leaving a stale chart on screen.
-  const key = `${county}:${anchorPrice}`;
+  const key = `${county}:${anchorPrice}:${latestPublishedRate ? latestPublishedRate.rate : ""}`;
   if (lastHistoryAnchor === key) return;
   lastHistoryAnchor = key;
 
   const series = buildSeries(county, anchorPrice, 0.2);
   const drops = findDrawdowns(10, county);
   const status = currentStatus(36, county);
-  const ctx = historicalContext(county);
+  const ctx = historicalContext(county, latestPublishedRate);
 
   const pricePoints: ChartPoint[] = series.map((p) => ({ month: p.month, value: p.price }));
   const paymentPoints: ChartPoint[] = series.map((p) => ({ month: p.month, value: p.payment }));
@@ -640,6 +657,10 @@ function renderHistory(county: CaCounty, anchorPrice: number): void {
     const [y, m] = p.month.split("-");
     return `${["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m)]} ${y}`;
   };
+
+  $("dataThrough").textContent =
+    `County price data here runs through ${recordPeriod(historyFor(county).stepMonths, status.month)}. ` +
+    `It has not been refreshed since, so newer figures may differ.`;
 
   $("history").innerHTML = `
     <div class="chart-block">
@@ -664,7 +685,7 @@ function renderHistory(county: CaCounty, anchorPrice: number): void {
       })}
     </div>
     <div class="chart-block">
-      <h4>What it cost you per month <span class="chart-sub">20% down, 30-year fixed, at that month's rate</span></h4>
+      <h4>What it cost you per month <span class="chart-sub">20% down, 30-year fixed, at that period's average rate</span></h4>
       ${renderChart({
         points: paymentPoints,
         color: SERIES_PAYMENT,
@@ -677,7 +698,7 @@ function renderHistory(county: CaCounty, anchorPrice: number): void {
           { month: ctx.extremes.cheapest.month, label: `cheapest to own` },
           { month: ctx.extremes.priciest.month, label: `dearest to own` },
         ],
-        description: `Monthly principal and interest on the same ${ctx.place} home, at each month's rate.`,
+        description: `Monthly principal and interest on the same ${ctx.place} home, at each period's average rate.`,
       })}
     </div>
     <div class="stats">
@@ -711,7 +732,7 @@ function renderHistory(county: CaCounty, anchorPrice: number): void {
           through ${longMonth(status.month)}.
           ${
             status.percentOffRecentPeak > -1
-              ? `Nothing is falling here yet.`
+              ? `Through ${longMonth(status.month)}, nothing was falling here.`
               : `Real, but small.`
           }
           The ${worst.peakMonth.slice(0, 4)} crash fell ${Math.abs(worst.depthPercent).toFixed(0)}%.
@@ -753,6 +774,13 @@ function applyAssumptionSet(set: { id: string; homeAppreciation: number; investm
     b.classList.toggle("preset--on", (b as HTMLElement).dataset["assumptions"] === set.id);
   }
   $("assumptionBasis").textContent = set.basis;
+}
+
+/** Waiting reads the rent-vs-buy assumptions, so the two redraw together. */
+function redrawAssumptionPanels(): void {
+  const input = readInput();
+  renderRentVsBuy(input);
+  renderWaiting(input);
 }
 
 function renderRentVsBuy(input: ScenarioInput): void {
@@ -809,7 +837,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
       <span class="stat__label">Price to rent</span>
       <span class="stat__value">${Number.isFinite(priceToRent) ? priceToRent.toFixed(1) + "x" : "n/a"}<span class="stat__unit"> ${ratioVerdict.label}</span></span>
       <span class="stat__note">
-        The purchase price divided by a year of your rent. Under 15 favours buying, over 20 favours renting. Yours:
+        The purchase price divided by a year of your rent. A common rule of thumb: under 15 favours buying, over 20 favours renting. Yours:
         ${money(input.purchasePrice)} against ${money(rent)}/month.
         ${
           disagrees
@@ -831,7 +859,10 @@ function renderRentVsBuy(input: ScenarioInput): void {
       <span class="stat__note">
         ${money(f.closingCosts)} closing costs, ${money(f.interestPaid)} interest,
         ${money(f.carryingAndMaintenance)} tax, insurance and upkeep${f.mortgageInsurance > 0 ? `, ${money(f.mortgageInsurance)} mortgage insurance` : ""},
-        less ${money(f.taxRelief)} of mortgage interest relief. None of it is equity.
+        less ${money(f.taxRelief)} of tax relief (${Math.round(r.firstYear.taxReliefShareOfInterest * 100)}% of the first year's interest;
+        ${bridge.itemised.tax?.status === "marriedFilingJointly" ? "married filing jointly" : "filing single"},
+        ${bridge.itemised.tax?.year} federal and ${CALIFORNIA_SCHEDULE_YEAR} California tables, with California's itemised limit at its ${CALIFORNIA_ITEMISED_LIMIT_YEAR} thresholds; tax with the house minus tax without it).
+        None of it is equity.
       </span>
     </div>
     <div class="stat">
@@ -851,13 +882,13 @@ function renderRentVsBuy(input: ScenarioInput): void {
         key: "buy",
         label: "Net worth if you buy",
         color: SERIES_PRICE,
-        points: r.years.map((y) => ({ month: `${2026 + y.year}-01`, value: y.buyNetWorth })),
+        points: r.years.map((y) => ({ month: chartMonthLabel(input.asOf, y.year), value: y.buyNetWorth })),
       },
       {
         key: "rent",
         label: "Net worth if you rent and invest the difference",
         color: SERIES_PAYMENT,
-        points: r.years.map((y) => ({ month: `${2026 + y.year}-01`, value: y.rentNetWorth })),
+        points: r.years.map((y) => ({ month: chartMonthLabel(input.asOf, y.year), value: y.rentNetWorth })),
       },
     ],
     format: (n) => (Math.abs(n) >= 1_000_000 ? `$${(n / 1_000_000).toFixed(1)}M` : `$${Math.round(n / 1000)}k`),
@@ -867,10 +898,10 @@ function renderRentVsBuy(input: ScenarioInput): void {
     // the lead back at year 14.
     markers: [
       ...(r.buyWindow.start
-        ? [{ seriesKey: "buy", month: `${2026 + r.buyWindow.start}-01`, label: `buying pulls ahead, year ${r.buyWindow.start}` }]
+        ? [{ seriesKey: "buy", month: chartMonthLabel(input.asOf, r.buyWindow.start), label: `buying pulls ahead, year ${r.buyWindow.start}` }]
         : []),
       ...(r.buyWindow.end
-        ? [{ seriesKey: "rent", month: `${2026 + r.buyWindow.end}-01`, label: `renting back ahead, year ${r.buyWindow.end}` }]
+        ? [{ seriesKey: "rent", month: chartMonthLabel(input.asOf, r.buyWindow.end), label: `renting back ahead, year ${r.buyWindow.end}` }]
         : []),
     ],
     description: "Net worth over 30 years if you buy, against renting and investing the difference.",
@@ -885,17 +916,17 @@ function renderRentVsBuy(input: ScenarioInput): void {
           key: "buy",
           label: "Buy",
           color: SERIES_PRICE,
-          points: r.years.map((y) => ({ month: `${2026 + y.year}-01`, value: y.buyNetWorth })),
+          points: r.years.map((y) => ({ month: chartMonthLabel(input.asOf, y.year), value: y.buyNetWorth })),
         },
         {
           key: "rent",
           label: "Rent and invest",
           color: SERIES_PAYMENT,
-          points: r.years.map((y) => ({ month: `${2026 + y.year}-01`, value: y.rentNetWorth })),
+          points: r.years.map((y) => ({ month: chartMonthLabel(input.asOf, y.year), value: y.rentNetWorth })),
         },
       ],
       money,
-      (m) => `Year ${Number(m.split("-")[0]) - 2026}`
+      (m) => `Year ${chartYearOfLabel(m, input.asOf)}`
     );
   }
 
@@ -923,7 +954,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
       button.addEventListener("click", () => {
         const set = assumptionSets(readInput().county).find((a) => a.id === button.dataset["assumptions"])!;
         applyAssumptionSet(set);
-        renderRentVsBuy(readInput());
+        redrawAssumptionPanels();
       });
     }
     // Changing the county used to relabel these buttons and rewrite the basis
@@ -975,7 +1006,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
       }</span>
     </div>
     <div class="stat">
-      <span class="stat__label">Rate is the biggest lever</span>
+      <span class="stat__label">What the rate does</span>
       <span class="stat__value">${money(maxPriceForHoldPeriod({ ...sweepBase, interestRate: 0.045 }, scaling, holdYears, downPercent, closingCostRate) ?? 0)}</span>
       <span class="stat__note">What you could pay at 4.5% instead of ${pct(input.interestRate)}, same horizon.</span>
     </div>`;
@@ -989,7 +1020,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
     series: [
       {
         key: "hold",
-        label: "Years you must stay before owning wins",
+        label: "Years to stay before owning leads, if it does",
         color: SERIES_PRICE,
         points: curve.map((c, i) => ({ month: String(i), value: c.breakevenYear ?? CAP_YEARS })),
       },
@@ -1002,7 +1033,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
     ],
     format: (n) => (n >= CAP_YEARS ? "never" : `${Math.round(n)}y`),
     xTicks: curve.map((c, i) => ({ index: i, label: `$${Math.round(c.value / 1000)}k` })).filter((_, i) => i % 5 === 0),
-    description: "Years you must own before buying beats renting, by purchase price.",
+    description: "Years you must own before buying leads renting, if it does, by purchase price. Prices where it never does show as never.",
     height: 210,
   });
 
@@ -1081,7 +1112,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
       : exactThreshold >= RATE_SOLVER_CEILING
         ? `${money(input.purchasePrice)} works at any rate you could realistically be quoted. `
         : exactThreshold >= input.interestRate
-          ? `${money(input.purchasePrice)} works at today's ${pct(input.interestRate)}, with room up to ${pct(exactThreshold, 2)}. `
+          ? `${money(input.purchasePrice)} works at ${pct(input.interestRate)} and at any rate up to about ${pct(exactThreshold, 0)}. `
           : `${money(input.purchasePrice)} needs a rate at or under ${pct(exactThreshold, 2)}, against ${pct(input.interestRate)} today. `;
   $("buyZoneNote").textContent =
     `Below the blue line, buying beats renting over ${holdYears} years. Above it, renting wins. ` +
@@ -1110,20 +1141,15 @@ function renderRentVsBuy(input: ScenarioInput): void {
   // lend, is the cash there) with this rent-versus-buy result, because a reader
   // asking "should I buy it" is asking about all three and only the third is
   // assumption-heavy.
-  const rec = recommend(
-    input,
-    result,
-    decision,
-    holdYears,
-    {
-      currentSavings: num("currentSavings", 0),
-      monthlySavings: num("monthlySavings", 0),
-      savingsReturn: num("investReturn", 100) / 1000,
-      currentRent: rent,
-      rentGrowth,
-    },
-    appreciation
-  );
+  // One description of the saver, used by the answer and by the savings panel.
+  const saver = {
+    currentSavings: num("currentSavings", 0),
+    monthlySavings: num("monthlySavings", 0),
+    savingsReturn: num("investReturn", 100) / 1000,
+    currentRent: rent,
+    rentGrowth,
+  };
+  const rec = recommend(input, result, decision, holdYears, saver, appreciation);
 
   const ANSWER_CLASS: Record<typeof rec.answer, string> = {
     yes: "recommendation--yes",
@@ -1181,49 +1207,40 @@ function renderRentVsBuy(input: ScenarioInput): void {
   // has to follow the county selector like everything else in this panel.
   const capRegion = rentCapRegionFor(input.county);
   $("rentCapNote").textContent =
-    `Where the blue line sits below the orange one, buying wins over your horizon. California caps annual rent ` +
+    `Where the blue line sits below the orange one, owning has pulled ahead at some point before you sell. It can fall behind again, so see the window above. California caps annual rent ` +
     `increases at ${pct(statutoryRentCap(input.county), 1)} in ${input.county} County under AB 1482 ` +
-    `(5% plus the CPI for ${capRegion.label}, never above 10%), but that is a ceiling, not a forecast: most ` +
-    `sitting tenants see far less.`;
+    `(5% plus the CPI for ${capRegion.label}, never above 10%), for increases taking effect from 1 August 2026 to ` +
+    `31 July 2027. That is a ceiling, not a forecast.`;
   // Both conditions matter and both were once dropped: a single-family home is
   // only exempt if it is NOT corporate-owned AND the lease gave the required
   // notice. Load-bearing, so it is demoted behind the expandable, not cut.
   $("rentCapExemptions").textContent =
     `The exemptions are broad but conditional. A single-family home or condo is exempt only if it is not owned by ` +
-    `a corporation or REIT AND the lease carries the statutory exemption notice. New construction is exempt for ` +
+    `a corporation, a REIT or an LLC with a corporate member, AND the lease carries the statutory exemption notice. New construction is exempt for ` +
     `its first 15 years, a rolling window, not a fixed build date.`;
 
   // --- the savings treadmill ---
-  const race = savingsRace({
-    targetPrice: input.purchasePrice,
-    downPaymentPercent: downPercent,
-    closingCostRate,
-    currentSavings: num("currentSavings", 0),
-    monthlySavings: num("monthlySavings", 0),
-    savingsReturn: 0.045,
-    homeAppreciation: appreciation,
-  });
+  const raceInput = raceInputFor(input, result, saver, appreciation);
+  const race = savingsRace(raceInput);
 
   $("savingsRace").innerHTML = `
     <div class="stat">
       <span class="stat__label">Cash needed today</span>
       <span class="stat__value">${money(race.cashNeededToday)}</span>
-      <span class="stat__note">Down payment plus closing costs on ${money(input.purchasePrice)}.</span>
+      <span class="stat__note">Down payment, closing costs and prepaid tax and insurance on ${money(input.purchasePrice)}.</span>
     </div>
     <div class="stat ${race.losingGround ? "stat--fail" : "stat--pass"}">
       <span class="stat__label">Time to get there</span>
       <span class="stat__value">${race.yearsToAfford ? race.yearsToAfford + " yr" : "never"}</span>
-      <span class="stat__note">${
-        race.priceThen ? `The house costs ${money(race.priceThen)} by then.` : "The target moves faster than you save."
-      }</span>
+      <span class="stat__note">${raceNote(race)}</span>
     </div>
     <div class="stat ${race.losingGround ? "stat--fail" : "stat--pass"}">
       <span class="stat__label">The race</span>
       <span class="stat__value">${money(race.savingsGrowBy - race.targetGrowsBy)}<span class="stat__unit">/yr ${race.losingGround ? "behind" : "ahead"}</span></span>
-      <span class="stat__note">Your savings grow ${money(race.savingsGrowBy)}/yr. The deposit you need grows ${money(race.targetGrowsBy)}/yr.</span>
+      <span class="stat__note">Your savings grow ${money(race.savingsGrowBy)}/yr. The cash you need grows ${money(race.targetGrowsBy)}/yr.</span>
     </div>`;
 
-  $("savingsVerdict").textContent = race.verdict;
+  $("savingsVerdict").textContent = `${race.verdict} ${assumptionNote(raceInput)}`;
   $("savingsVerdict").className = `verdict ${race.losingGround ? "verdict--no" : "verdict--yes"}`;
 }
 
@@ -1235,12 +1252,12 @@ function renderBuyingPower(county: CaCounty): void {
   lastBuyingPowerCounty = county;
   // Over four decades a nominal chart is dominated by inflation, which makes both
   // lines look like they exploded and hides what actually changed. Real dollars
-  // are the default. The ratio and "last month it worked" are inflation-neutral,
+  // are the default. The ratio and "last time it worked" are inflation-neutral,
   // so no headline figure moves either way.
   const inTodaysDollars = $<HTMLInputElement>("realDollars").checked;
 
   const series = buyingPowerSeries(county, undefined, inTodaysDollars);
-  const v = buyingPowerVerdict(county);
+  const v = buyingPowerVerdict(county, undefined, latestPublishedRate);
   const compact = (n: number) => (n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(1)}M` : `$${Math.round(n / 1000)}k`);
   const unit = inTodaysDollars ? " in today's money" : " in the money of the day";
 
@@ -1262,7 +1279,7 @@ function renderBuyingPower(county: CaCounty): void {
     format: compact,
     shadeGap: true,
     markers: v.lastAffordableMonth
-      ? [{ seriesKey: "price", month: v.lastAffordableMonth, label: "last month it worked" }]
+      ? [{ seriesKey: "price", month: v.lastAffordableMonth, label: "last time it worked" }]
       : [],
     description:
       `What one ${historyFor(county).place} house cost from ${longMonth(series[0]!.month)} to ` +
@@ -1305,21 +1322,21 @@ function renderBuyingPower(county: CaCounty): void {
   $("buyingPowerHeadline").className = `verdict ${v.powerLost > 0 ? "verdict--no" : "verdict--yes"}`;
 
   // In 34 counties a median statewide income still clears the local price, so
-  // the last affordable month is the current one. "The last month the math
+  // the last affordable month is the current one. "The last time the math
   // worked: March 2026" reads as an obituary for something that is still alive.
   const stillWorks = v.lastAffordableMonth === v.latest.month;
 
   $("buyingPower").innerHTML = `
     <div class="stat stat--wide">
-      <span class="stat__label">${stillWorks ? "The math still works here" : "The last month the math worked"}</span>
+      <span class="stat__label">${stillWorks ? "The math still works here" : "The last time the math worked"}</span>
       <span class="stat__value">${
-        stillWorks ? "today" : v.lastAffordableMonth ? longMonth(v.lastAffordableMonth) : "never"
+        stillWorks ? `as of ${longMonth(v.latest.month)}` : v.lastAffordableMonth ? longMonth(v.lastAffordableMonth) : "never"
       }</span>
       <span class="stat__note">${v.blueberries}</span>
     </div>
     <div class="stat">
       <span class="stat__label">Years of income per home</span>
-      <span class="stat__value">${v.latest.yearsOfIncome.toFixed(1)}<span class="stat__unit"> today</span></span>
+      <span class="stat__value">${v.latest.yearsOfIncome.toFixed(1)}<span class="stat__unit"> in ${longMonth(v.latest.month)}</span></span>
       <span class="stat__note">It was ${v.first.yearsOfIncome.toFixed(1)} in ${v.first.month.slice(0, 4)}.</span>
     </div>
     <div class="stat">
@@ -1330,7 +1347,11 @@ function renderBuyingPower(county: CaCounty): void {
     <div class="stat">
       <span class="stat__label">Best it ever got</span>
       <span class="stat__value">${v.best.purchasingRatio.toFixed(2)}x<span class="stat__unit"> in ${longMonth(v.best.month)}</span></span>
-      <span class="stat__note">Worst was ${v.worst.purchasingRatio.toFixed(2)}x in ${longMonth(v.worst.month)}. Today: ${v.latest.purchasingRatio.toFixed(2)}x.</span>
+      <span class="stat__note">Worst was ${v.worst.purchasingRatio.toFixed(2)}x in ${longMonth(v.worst.month)}. In ${longMonth(v.latest.month)}, at ${(v.latest.rate * 100).toFixed(2)}%: ${v.latest.purchasingRatio.toFixed(2)}x.${
+        v.atLatestRate
+          ? ` At ${(v.atLatestRate.rate.rate * 100).toFixed(2)}% (Freddie Mac, ${longDate(v.atLatestRate.rate.asOf)}), an estimate: ${v.atLatestRate.purchasingRatio.toFixed(2)}x.`
+          : ""
+      }</span>
     </div>`;
 
   $("buyingPowerCaveat").textContent = buyingPowerCaveat(county);
@@ -1359,8 +1380,8 @@ function renderWhereItWorks(county: CaCounty): void {
       <span class="stat__label">${county} County, on its own income</span>
       <span class="stat__value">${here.yearsOfIncome.toFixed(1)}x<span class="stat__unit"> years of local pay</span></span>
       <span class="stat__note">
-        A typical single-family home here is ${money(here.homeValue)}. The people who live and work here
-        earn a median of ${money(here.income)}. That makes it the ${rank}${ordinal(rank)} least affordable of the 58
+        A typical single-family home here is ${money(here.homeValue)}. Households here have a
+        median income of ${money(here.income)}. That makes it the ${rank}${ordinal(rank)} least affordable of the 58
         counties, measured against local pay.
       </span>
     </div>
@@ -1381,8 +1402,8 @@ function renderWhereItWorks(county: CaCounty): void {
       <span class="stat__label">Better pay, worse housing</span>
       <span class="stat__value">r = +${trap.payVsMultiple.toFixed(2)}</span>
       <span class="stat__note">
-        Correlation between what a county pays and how many years of that pay a house costs. Prices track pay at
-        +${trap.payVsPrice.toFixed(2)}, which is why the raise does not reach the house.
+        Correlation between what a county pays and how many years of that pay a house costs. Prices and incomes rise together
+        across counties (+${trap.payVsPrice.toFixed(2)}).
       </span>
     </div>`;
 
@@ -1410,29 +1431,32 @@ const ordinal = (n: number): string => {
 };
 
 let lastSignalsCounty: CaCounty | null = null;
+let lastSignalsRateKey = "";
 
 function renderSignals(county: CaCounty): void {
   // Keyed on the county, like renderHistory. A one-shot flag froze these figures
   // at first paint while the charts above them redrew on every keystroke, and it
   // would now also mean changing county never changed the panel.
-  if (lastSignalsCounty === county) return;
+  const rateKey = latestPublishedRate ? `${latestPublishedRate.rate}@${latestPublishedRate.asOf}` : "";
+  if (lastSignalsCounty === county && lastSignalsRateKey === rateKey) return;
   lastSignalsCounty = county;
+  lastSignalsRateKey = rateKey;
 
-  const verdict = worstTimeToBuy(county);
+  const verdict = worstTimeToBuy(county, undefined, latestPublishedRate);
   $("worstTime").textContent = verdict.answer;
   $("worstTime").className = `verdict ${verdict.rank === 1 ? "verdict--no" : "verdict--yes"}`;
 
-  const { readings, summary, caveats, peakMonth, troughMonth } = crashSignals(county);
+  const { readings, summary, caveats, peakMonth, troughMonth } = crashSignals(county, undefined, latestPublishedRate);
   const fmt = (v: number | null, unit: string) =>
     v === null ? ", " : unit.startsWith("x") ? `${v.toFixed(1)}x` : `${v.toFixed(1)}${unit.startsWith("%") ? "%" : ""}`;
 
   $("signals").innerHTML = readings
     .map(
       (r) => `
-      <div class="signal signal--${r.lean}">
+      <div class="signal signal--${r.level}">
         <div class="signal__head">
           <span class="signal__label">${r.label}</span>
-          <span class="signal__lean">${r.lean === "bearish" ? "points down" : r.lean === "bullish" ? "points up" : "neutral"}</span>
+          <span class="signal__lean">${r.level} against its record</span>
         </div>
         <span class="signal__value">${fmt(r.now, r.unit)}<span class="signal__unit">${r.unit.replace(/^[x%]\s*/, " ")}</span></span>
         <div class="signal__compare">
@@ -1640,91 +1664,73 @@ function renderWaiting(input: ScenarioInput): void {
   $("crashMonthsOut").textContent = `${months} months`;
   $("crashRateOut").textContent = pct(rateAtBottom);
 
-  const r = evaluateWaiting({
-    priceNow: input.purchasePrice,
-    rateNow: input.interestRate,
-    downPercent: 0.2,
-    crashDepthPercent: depth,
-    monthsToBottom: months,
-    rateAtBottom,
-    monthlyRent: num("waitRent", 0),
-    monthlySavings: num("waitSavings", 0),
-    propertyTaxRate: input.propertyTaxRate ?? countyTaxRate(input.county),
-  });
+  const excludeRental = $<HTMLInputElement>("excludeRental").checked;
+  const r = evaluateWaiting(
+    input,
+    {
+      monthlyRent: num("waitRent", 0),
+      homeAppreciation: Number($<HTMLInputElement>("appreciation").value) / 1000,
+      rentGrowth: Number($<HTMLInputElement>("rentGrowth").value) / 1000,
+      investmentReturn: Number($<HTMLInputElement>("investReturn").value) / 1000,
+      monthlyRentalIncome: excludeRental ? 0 : num("rentalIncome", 0),
+    },
+    { crashDepthPercent: depth, monthsToBottom: months, rateAtBottom }
+  );
 
-  const better = r.monthlySaving > 0;
+  const ahead = r.positionAtHorizon >= 0;
+  const aheadLevel = r.ifPricesKeepRising.positionAtHorizon >= 0;
+  const span = yearsAndMonths(r.horizonMonths);
+  const notes = waitingCardNotes(r, { crashDepthPercent: depth, monthsToBottom: months, rateAtBottom });
+  const signed = (n: number) => `${n >= 0 ? "+" : "-"}${money(Math.abs(n))}`;
 
   $("waiting").innerHTML = `
     <div class="stat">
-      <span class="stat__label">Buy today</span>
-      <span class="stat__value">${money(r.buyNow.total)}<span class="stat__unit">/mo</span></span>
-      <span class="stat__note">${money(r.buyNow.price)} at ${pct(input.interestRate)}, principal, interest and tax.</span>
+      <span class="stat__label">Owning costs today</span>
+      <span class="stat__value">${money(r.buyNow.monthlyOwnershipCost)}<span class="stat__unit">/mo</span></span>
+      <span class="stat__note">${money(r.buyNow.price)} at ${pct(input.interestRate)}: interest, ${r.buyNow.mortgageInsuranceMonthly > 0 ? "mortgage insurance, " : ""}property tax, insurance${r.buyNow.hoaMonthly > 0 ? ", HOA" : ""} and upkeep, less tax relief. Principal is not a cost. The payment is ${money(r.buyNow.monthlyPayment)}/mo.</span>
     </div>
     <div class="stat">
-      <span class="stat__label">Buy at the bottom</span>
-      <span class="stat__value">${money(r.buyLater.total)}<span class="stat__unit">/mo</span></span>
-      <span class="stat__note">${money(r.buyLater.price)} at ${pct(rateAtBottom)}, with ${money(r.buyLater.down)} down.</span>
+      <span class="stat__label">Owning costs at the bottom</span>
+      <span class="stat__value">${money(r.buyLater.monthlyOwnershipCost)}<span class="stat__unit">/mo</span></span>
+      <span class="stat__note">${money(r.buyLater.price)} at ${pct(rateAtBottom)}, with ${money(r.buyLater.down)} down and ${money(r.buyLater.closingCosts)} of closing costs paid a second time.</span>
     </div>
-    <div class="stat ${better ? "stat--pass" : "stat--fail"}">
-      <span class="stat__label">${better ? "Waiting saves" : "Waiting costs"}</span>
-      <span class="stat__value">${money(Math.abs(r.monthlySaving))}<span class="stat__unit">/mo</span></span>
-      <span class="stat__note">
-        ${
-          r.breakevenMonths !== null
-            ? `That ${money(r.rentPaidWhileWaiting)} of rent takes ${
-                r.breakevenMonths >= 24
-                  ? `${(r.breakevenMonths / 12).toFixed(1)} years`
-                  : `${Math.round(r.breakevenMonths)} months`
-              } of the saving to earn back.`
-            : `And you'd still have paid ${money(r.rentPaidWhileWaiting)} in rent to get there.`
-        }
-      </span>
+    <div class="stat">
+      <span class="stat__label">Rent while you wait</span>
+      <span class="stat__value">${money(r.rentPaidWhileWaiting)}</span>
+      <span class="stat__note">Over ${months} months. Buying now would instead have cost the ownership figure above each month.</span>
     </div>
     <div class="stat">
       <span class="stat__label">Prop 13, permanently</span>
       <span class="stat__value">${money(r.propTaxSavingAnnual)}<span class="stat__unit">/year</span></span>
-      <span class="stat__note">
-        A lower purchase price locks a lower assessed value for as long as you own it. The part of waiting
-        that keeps paying after the market recovers.
-      </span>
+      <span class="stat__note">A lower purchase price locks a lower assessed value for as long as you own it. The saving exists only if the fall happens: if prices do not fall you pay on today's price.</span>
     </div>
-    <div class="stat stat--wide">
-      <span class="stat__label">What you give up by waiting</span>
-      <span class="stat__value">${money(r.rentPaidWhileWaiting + r.equityBuiltIfBuyingNow)}</span>
-      <span class="stat__note">
-        ${money(r.rentPaidWhileWaiting)} in rent, plus ${money(r.equityBuiltIfBuyingNow)} of principal you'd have paid
-        down over those ${months} months. Against that: buying now and seeing a ${depth}% fall would put you
-        ${money(r.paperLossIfBuyingNow)} underwater on paper.
-      </span>
+    <div class="stat ${ahead ? "stat--pass" : "stat--fail"}">
+      <span class="stat__label">If the fall happens as you set it</span>
+      <span class="stat__value">${signed(r.positionAtHorizon)}</span>
+      <span class="stat__note">${notes.fall}</span>
+    </div>
+    <div class="stat ${aheadLevel ? "stat--pass" : "stat--fail"}">
+      <span class="stat__label">If prices do not fall</span>
+      <span class="stat__value">${signed(r.ifPricesKeepRising.positionAtHorizon)}</span>
+      <span class="stat__note">${notes.level}</span>
     </div>`;
 
-  // The cost of waiting over time: it falls while you burn rent, then climbs
-  // once the lower payment starts paying you back, crossing zero at exactly the
-  // break-even the card above quotes. Built from the same scalars, so it can't
-  // disagree with the numbers beside it.
-  const path = waitingPath(r, months);
-  const points = path.map((p) => ({ month: String(p.month), value: p.value }));
-  const end = path[path.length - 1]!.month;
-  // Space the year ticks so a 23-year chart is not labelled every 12 months.
+  // Same result object as the cards, so the chart cannot disagree with them.
+  const points = waitingPath(r).map((p) => ({ month: String(p.month), value: p.value }));
+  const end = r.horizonMonths;
   const stepMonths = end > 180 ? 60 : end > 84 ? 24 : 12;
   const xTicks: Array<{ index: number; label: string }> = [];
   for (let m = 0; m <= end; m += stepMonths) xTicks.push({ index: m, label: m === 0 ? "now" : `${m / 12}yr` });
-  const crossing = r.breakevenMonths !== null ? Math.round(months + r.breakevenMonths) : null;
 
   $("waitingChart").innerHTML = renderMultiLine({
     series: [{ key: "wait", label: "Cash position vs buying now", color: SERIES_PAYMENT, points }],
     format: (n) => (Math.abs(n) >= 1000 ? `$${(n / 1000).toFixed(0)}k` : `$${Math.round(n)}`),
     xTicks,
-    markers: [
-      { seriesKey: "wait", month: String(Math.round(months)), label: "you buy at the bottom" },
-      ...(crossing !== null && crossing <= end
-        ? [{ seriesKey: "wait", month: String(crossing), label: "waiting has paid off" }]
-        : []),
-    ],
+    markers: [{ seriesKey: "wait", month: String(Math.round(months)), label: "you buy at the bottom" }],
     description:
-      `The running cash position of waiting versus buying now, month by month. It drops while you pay rent, then ` +
-      `climbs after you buy at the bottom` +
-      (crossing !== null ? `, breaking even ${crossing} months from now.` : `, but never catches up on these numbers.`),
+      `Dollars waiting is ahead of buying now, month by month, if prices fall ${depth}% over ${months} months. ` +
+      `It rises as the house you did not buy loses value, steps down by the second closing costs when you buy, ` +
+      `and ends ${money(Math.abs(r.positionAtHorizon))} ${ahead ? "ahead" : "behind"} after ${span}.`,
     height: 200,
   });
 
@@ -1738,8 +1744,9 @@ function renderWaiting(input: ScenarioInput): void {
     );
   }
 
+  $("waitingChartTitle").textContent = `If prices fall ${depth}% over ${months} months`;
   $("waitingVerdict").textContent = r.verdict;
-  $("waitingVerdict").className = `verdict ${better ? "verdict--yes" : "verdict--no"}`;
+  $("waitingVerdict").className = `verdict ${ahead && aheadLevel ? "verdict--yes" : "verdict--no"}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1791,7 +1798,7 @@ function init(): void {
 
   // The history panel's own controls re-render only the sections they affect.
   for (const id of ["appreciation", "investReturn", "rentGrowth", "holdYears", "rentalIncome", "excludeRental"]) {
-    $<HTMLInputElement>(id).addEventListener("input", () => renderRentVsBuy(readInput()));
+    $<HTMLInputElement>(id).addEventListener("input", redrawAssumptionPanels);
   }
 
   // The page used to ask for rent twice and default the two to different numbers
@@ -1807,9 +1814,8 @@ function init(): void {
       renderWaiting(readInput());
     }
   });
-  $<HTMLInputElement>("waitRent").value = $<HTMLInputElement>("currentRent").value;
 
-  for (const id of ["cohortYear", "crashDepth", "crashMonths", "crashRate", "waitRent", "waitSavings"]) {
+  for (const id of ["cohortYear", "crashDepth", "crashMonths", "crashRate", "waitRent"]) {
     $<HTMLInputElement>(id).addEventListener("input", () => {
       const current = readInput();
       if (id === "cohortYear") {
@@ -1828,10 +1834,19 @@ function init(): void {
 
   // A shared URL fills the form before the first render. If it set the rate,
   // mark it touched so the live feed does not overwrite the shared value.
-  const fromLink = applyScenarioFromUrl();
-  if (fromLink && new URLSearchParams(location.search).has("rate")) {
+  if (applyScenarioFromUrl().has("rate")) {
     $<HTMLInputElement>("interestRate").dataset["touched"] = "1";
   }
+  // Mirror the form's rent into the waiting panel only now, after a link has filled the form.
+  // Copying it earlier left a link's rent behind on the default $2,750.
+  if ($<HTMLInputElement>("waitRent").dataset["touched"] !== "1") {
+    $<HTMLInputElement>("waitRent").value = $<HTMLInputElement>("currentRent").value;
+  }
+  // A link pasted into this tab differs only after the #, which does not reload
+  // the page by itself. replaceState never fires this.
+  window.addEventListener("hashchange", () => {
+    if (scenarioInHash(location.hash)) location.reload();
+  });
 
   const form = $<HTMLFormElement>("scenario");
   let urlTimer = 0;

@@ -356,4 +356,10 @@ export function historyFor(county: CaCounty): CountyHistory {
 
 /** The default the site opens on. */
 export const DEFAULT_COUNTY = "San Diego" as const;
+
+/** Some county series skip years, so a span comes from the dates, never from a row count. */
+export function yearsBetween(from: string, to: string): number {
+  const months = (m: string) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7));
+  return (months(to) - months(from)) / 12;
+}
 export const HISTORY_LATEST_MONTH = "2026-03";

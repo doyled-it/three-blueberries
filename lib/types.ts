@@ -1,5 +1,5 @@
 import type { SourceId } from "./data/sources.ts";
-import type { CaCounty } from "./data/ca-loan-limits.ts";
+import type { CaCounty, LoanLimitYear } from "./data/ca-loan-limits.ts";
 
 export type LoanType = "conventional" | "fha" | "va" | "jumbo";
 
@@ -36,7 +36,7 @@ export type DownPayment = { kind: "percent"; value: number } | { kind: "amount";
 export interface VaOptions {
   /** First time using a VA loan? Subsequent use costs more with under 5% down. */
   firstUse: boolean;
-  /** A service-connected disability rating of any level waives the funding fee entirely. */
+  /** A compensable service-connected disability rating waives the funding fee. */
   disabilityExempt: boolean;
   /** Roll the funding fee into the loan (the default) or pay it in cash at close. */
   financeFundingFee: boolean;
@@ -71,6 +71,12 @@ export interface ScenarioInput {
   rateIsUserSupplied?: boolean;
   creditScore: number;
   county: CaCounty;
+  /**
+   * The calendar day the answer is for, YYYY-MM-DD. The browser passes the
+   * visitor's local date; tests pass an explicit one. It picks which year's
+   * loan limits apply (lib/limit-year.ts). The engine never reads the clock.
+   */
+  asOf: string;
 
   /** Annual property tax rate as a decimal. Omit to use the county default. */
   propertyTaxRate?: number;
@@ -106,6 +112,10 @@ export interface LoanFacts {
   /** Upfront fee paid in cash at closing instead of financed. */
   upfrontFeePaidInCash: number;
   ltv: number;
+  /** Which year's loan limits the figures below are from. */
+  limitYear: LoanLimitYear;
+  /** True when the date is past the last year this page has limits for. */
+  newerLimitsMayExist: boolean;
   conformingLimit: number;
   exceedsConformingLimit: boolean;
   /**
@@ -116,6 +126,19 @@ export interface LoanFacts {
   fhaLimit: number;
   /** Only meaningful for an FHA loan. Over this, it is not an FHA loan at all. */
   exceedsFhaLimit: boolean;
+  /** FHA's national floor and ceiling for a one-unit property, for `limitYear`. */
+  fhaFloor: number;
+  fhaCeiling: number;
+  /**
+   * The next year's published limits for this county, set only when the date is
+   * still in `limitYear` and the page already has the next year's tables. Used to
+   * say what a limit becomes on 1 January.
+   */
+  nextYear: {
+    year: LoanLimitYear;
+    conformingLimit: number;
+    fhaLimit: number;
+  } | null;
 }
 
 export interface MortgageInsuranceResult {
@@ -148,10 +171,11 @@ export interface Qualification {
   dtiCeiling: number;
   /**
    * Whether the loan's ACTUAL qualifying test passes. For every loan type but VA
-   * that is the DTI ceiling. For VA it is residual income: VA's 41% is a
-   * guideline with no hard cap behind it, and treating it as a gate told
-   * borrowers who clear VA's real test that they had failed, on the same screen
-   * that explained the test does not exist.
+   * that is the DTI ceiling. For VA it is residual income together with the
+   * page's 60% line. VA's 41% is one of two standards and not a cap: treating it
+   * as a gate told borrowers who clear residual income that they had failed. A
+   * failing residual test on a ratio that meets 41% is still "Only if" in the
+   * verdict (see `dtiStanding`).
    */
   passesDti: boolean;
   /**
@@ -165,7 +189,13 @@ export interface Qualification {
    * 41% guideline.
    */
   incomeRequiredAnnual: number;
-  /** VA only: the residual income test, which is the one VA actually cares about. */
+  /**
+   * The income the verdict names, in whole dollars, and one that passes the same
+   * test when typed back in. For VA it is the higher of the residual income
+   * figure and the income that brings debt-to-income to the page's 60% line.
+   */
+  incomeToPassAnnual: number;
+  /** VA only: the residual income test, VA's second standard beside the 41% ratio. */
   residualIncome?: {
     available: number;
     required: number;

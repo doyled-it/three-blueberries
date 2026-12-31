@@ -29,14 +29,15 @@ export default {
     // AGPL rather than GPL because almost nobody DISTRIBUTES a web app, they
     // run it on a server and hand you HTML. Plain GPL says nothing about that;
     // AGPL is the one that reaches a modified version running as a website.
+    // The Commons Clause on top forbids selling it, which makes this
+    // source-available rather than open source.
     license: {
-      name: "AGPL-3.0",
-      spdx: "AGPL-3.0-only",
-      url: "https://www.gnu.org/licenses/agpl-3.0.html",
+      name: "AGPL-3.0 with the Commons Clause",
+      url: "https://github.com/doyled-it/three-blueberries/blob/main/LICENSE",
     },
   },
   // Bumped by hand when the content changes materially, not on every deploy.
-  updated: "2026-08-04",
+  updated: "2026-12-31",
   // IndexNow: push a URL to Bing, DuckDuckGo, Yandex and Seznam at once instead
   // of waiting to be crawled. The key is public by design, it is only proof that
   // whoever submits controls the site, which is why the matching file has to be

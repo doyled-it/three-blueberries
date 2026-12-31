@@ -5,6 +5,8 @@ export default function (eleventyConfig) {
   eleventyConfig.setDataDirectory("_data");
 
   eleventyConfig.addPassthroughCopy({ "src/assets": "assets" });
+  // Cloudflare reads this from the root of the assets directory.
+  eleventyConfig.addPassthroughCopy({ "src/_headers": "_headers" });
 
   eleventyConfig.addWatchTarget("lib/");
   eleventyConfig.addWatchTarget("src/assets/");

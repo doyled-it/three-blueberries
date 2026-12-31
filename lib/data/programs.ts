@@ -24,7 +24,7 @@ import type { SourceId } from "./sources.ts";
  * that really doubles is subsequent-use zero-down against subsequent-use at 5%
  * down, which is a statement about the deposit, not about repeat use.)
  *
- * A service-connected disability rating at ANY level waives this entirely,
+ * A compensable service-connected disability rating waives this entirely,
  * which is frequently worth five figures.
  */
 export const VA_FUNDING_FEE = {
@@ -58,8 +58,17 @@ export function vaFundingFeeRate(downPercent: number, firstUse: boolean, disabil
 export const FHA_UPFRONT_MIP_RATE = 0.0175;
 
 /**
+ * Above this base loan the higher annual MIP rates apply. HUD Handbook 4000.1
+ * Appendix 1.0 prints $726,200, and the handbook as revised on 12 August 2026
+ * still does. Mortgagee Letter 2023-05 describes the threshold in its summary as
+ * the national conforming loan limit, which is now higher; this follows the
+ * printed table.
+ */
+export const FHA_MIP_LOAN_THRESHOLD = 726_200;
+
+/**
  * Annual MIP, charged monthly. The rate depends on term, LTV, and whether the
- * loan is above the current conforming baseline.
+ * base loan is above FHA_MIP_LOAN_THRESHOLD.
  *
  * The duration rule is separate from the rate and is the part that hurts:
  * put less than 10% down and you pay MIP for the entire life of the loan.
@@ -70,10 +79,9 @@ export function fhaAnnualMipRate(args: {
   baseLoanAmount: number;
   ltv: number;
   termYears: number;
-  conformingBaseline: number;
 }): number {
-  const { baseLoanAmount, ltv, termYears, conformingBaseline } = args;
-  const large = baseLoanAmount > conformingBaseline;
+  const { baseLoanAmount, ltv, termYears } = args;
+  const large = baseLoanAmount > FHA_MIP_LOAN_THRESHOLD;
 
   if (termYears > 15) {
     if (!large) return ltv > 0.95 ? 0.0055 : 0.005;
@@ -109,14 +117,14 @@ export function fhaMipDurationMonths(ltv: number): number | null {
 // is never a jumbo: over the FHA limit it is simply not an FHA loan.
 //
 // The two tables diverge badly below the ceiling because they have different
-// floors. In Stanislaus the conforming limit is $832,750 and the FHA limit is
-// $545,100, so the old behaviour overstated what FHA will insure by $287,650.
+// floors. In 2026 Stanislaus had a conforming limit of $832,750 and an FHA limit
+// of $545,100, so the old behaviour overstated what FHA would insure by $287,650.
+// Both tables carry one set of figures per year; lib/limit-year.ts picks the year.
 
 export {
-  CA_FHA_LIMITS,
-  FHA_LIMIT_YEAR,
-  FHA_NATIONAL_FLOOR,
-  FHA_NATIONAL_CEILING,
+  CA_FHA_LIMITS_BY_YEAR,
+  FHA_NATIONAL_FLOOR_BY_YEAR,
+  FHA_NATIONAL_CEILING_BY_YEAR,
   fhaLimitFor,
   type FhaCountyLimit,
 } from "./ca-fha-limits.ts";
@@ -245,7 +253,7 @@ export const DTI_CEILINGS: Record<
     // so its Selling Guide has nothing to say about their ratios. This entry
     // used to cite it anyway.
     sourceIds: ["jumbo-lender-overlays"],
-    note: "Jumbo loans stay on the lender's own books, so they set their own rules. 43% is a common ceiling, Regulation Z's Qualified Mortgage threshold, with 6-12 months of reserves typical. No published agency number here.",
+    note: "Jumbo loans stay on the lender's own books, so they set their own rules. 43% is a common lender ceiling, no longer a Regulation Z limit, with 6-12 months of reserves typical. No published agency number here.",
   },
   fha: {
     typical: 0.45,
@@ -253,19 +261,63 @@ export const DTI_CEILINGS: Record<
     // FHA's ratios are HUD's, from Handbook 4000.1. Fannie's Selling Guide does
     // not cover FHA loans.
     sourceIds: ["hud-4000-1-dti"],
-    note: "FHA's manual ceiling is 43%, but automated approval with compensating factors reaches 56.99%. That is an underwriting limit, not a lifestyle recommendation.",
+    note: "Manually underwritten FHA loans start at a 43% limit and can reach 50% with two documented compensating factors. Automated approval can go higher; lenders quote 56.99%, which we did not find in HUD's handbook. That is an underwriting limit, not a lifestyle recommendation.",
   },
   va: {
     typical: 0.41,
     max: 0.6,
     sourceIds: ["va-residual-income"],
-    note: "41% is a guideline, not a cap. VA has no hard DTI limit; it underwrites on residual income, and will approve well past 41% if enough is left over each month.",
+    note: "41% is a guideline, not a cap. VA has no hard DTI limit; it also tests residual income, the money left over each month.",
   },
 };
 
+/**
+ * VA rounds the debt-to-income ratio to the nearest whole percent before comparing
+ * it with its 41% standard (38 CFR 36.4340(d): 35.6% is 36%), so 41.4% meets the
+ * standard and 41.5% does not. Every comparison with the 41% goes through here.
+ */
+export function vaRatioMeetsStandard(ratio: number): boolean {
+  return Math.round(ratio * 100) <= Math.round(DTI_CEILINGS.va.typical * 100);
+}
+
+/** One decimal, except where that would print a ratio that meets the standard as 41.5%. */
+export function vaRatioText(ratio: number): string {
+  const oneDecimal = (ratio * 100).toFixed(1);
+  if (oneDecimal === "41.5" && vaRatioMeetsStandard(ratio)) {
+    return `${(Math.floor(ratio * 10_000) / 100).toFixed(2)}%`;
+  }
+  return `${oneDecimal}%`;
+}
+
+/** True where the printed figure is above 41 and the ratio still meets the standard. */
+export function vaRatioMeetsByRounding(ratio: number): boolean {
+  return vaRatioMeetsStandard(ratio) && Number((ratio * 100).toFixed(1)) > DTI_CEILINGS.va.typical * 100;
+}
+
+/**
+ * What to say after "Above the N% ceiling this page assumes" for a loan that is
+ * not VA. The warning and the debt-to-income card both use it, so they cannot
+ * say different things about the same ratio. "Some approvals go higher" is kept
+ * for ratios that no figure we found rules out.
+ */
+export function aboveCeilingClause(loanType: LoanType, backEndDti: number): string {
+  if (!(backEndDti < 1)) return "Your debt payments are your whole income or more.";
+  const max = DTI_CEILINGS[loanType].max;
+  if (loanType === "conventional" && backEndDti > max) {
+    return "It is also over the 50% Fannie Mae's automated underwriting allows.";
+  }
+  if (loanType === "fha" && backEndDti > max) {
+    return "It is also above 56.99%, the highest figure we found lenders quoting for FHA.";
+  }
+  if (loanType === "jumbo" && backEndDti > max) {
+    return "It is also over 43%, a common jumbo lender ceiling.";
+  }
+  return "Some approvals go higher.";
+}
+
 // ---------------------------------------------------------------------------
 // VA residual income
-// Source: va-residual-income (published)
+// Source: va-residual-income (38 CFR 36.4340(e))
 // ---------------------------------------------------------------------------
 
 /**
@@ -280,12 +332,15 @@ export const DTI_CEILINGS: Record<
 export const VA_RESIDUAL_INCOME_WEST = {
   /** Loan amounts of $80,000 and above, effectively every California purchase. */
   large: { 1: 491, 2: 823, 3: 990, 4: 1117, 5: 1158, additional: 80 },
-  small: { 1: 390, 2: 654, 3: 788, 4: 888, 5: 921, additional: 75 },
+  small: { 1: 425, 2: 713, 3: 859, 4: 967, 5: 1004, additional: 75 },
 } as const;
 
 export const VA_LARGE_LOAN_THRESHOLD = 80_000;
 
-/** VA's fixed maintenance-and-utilities allowance. Not adjustable, not realistic, but it's the rule. */
+/**
+ * Our estimate of monthly maintenance and utilities per square foot. 38 CFR
+ * 36.4340(e) asks for a realistic figure for the property, not a rule of thumb.
+ */
 export const VA_UTILITY_PER_SQFT = 0.14;
 
 export function vaResidualIncomeRequired(familySize: number, loanAmount: number): number {
@@ -294,5 +349,6 @@ export function vaResidualIncomeRequired(familySize: number, loanAmount: number)
   if (size <= 5) {
     return table[size as 1 | 2 | 3 | 4 | 5];
   }
-  return table[5] + (size - 5) * table.additional;
+  // The addition stops at a family of seven.
+  return table[5] + (Math.min(size, 7) - 5) * table.additional;
 }

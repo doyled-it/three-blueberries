@@ -154,14 +154,14 @@ function withSearchCaveats(scenario: ScenarioResult): readonly string[] {
 
   if (scenario.input.loanType === "fha" && scenario.loan.baseLoanAmount >= scenario.loan.fhaLimit - 1000) {
     out.push(
-      `This answer is capped by FHA's ${money(scenario.loan.fhaLimit)} limit for ${scenario.input.county} County, not by what ` +
+      `This answer is capped by FHA's ${money(scenario.loan.fhaLimit)} ${scenario.loan.limitYear} limit for ${scenario.input.county} County, not by what ` +
         `you earn. A conventional loan would go higher on the same income, at the cost of a bigger deposit.`
     );
   }
 
   if (scenario.loan.exceedsConformingLimit) {
     out.push(
-      `This answer is above ${scenario.input.county} County's ${money(scenario.loan.conformingLimit)} conforming limit, and the search ` +
+      `This answer is above ${scenario.input.county} County's ${money(scenario.loan.conformingLimit)} ${scenario.loan.limitYear} conforming limit, and the search ` +
         `priced every step at the conforming rate. A real jumbo quote runs higher, so treat this as an upper bound. The honest max ` +
         `is at or below it.`
     );

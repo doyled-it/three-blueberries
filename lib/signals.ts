@@ -27,7 +27,9 @@ import {
   SIGNALS_INCOME_LAST_YEAR,
   type SignalRow,
 } from "./data/signals.ts";
-import { DEFAULT_ANCHOR_PRICE, findDrawdowns } from "./history.ts";
+import { DEFAULT_ANCHOR_PRICE, SPIKE_CAVEAT, findDrawdowns } from "./history.ts";
+import { AFFORDABILITY_EFFORT } from "./buying-power.ts";
+import { LATEST_RATE_ESTIMATE, latestRateLabel, ratePct, recordPeriod, type LatestRate } from "./latest-rate.ts";
 
 const LONG_MONTHS = [
   "",
@@ -49,6 +51,21 @@ const LONG_MONTHS = [
 export function longMonth(month: string): string {
   const [year, m] = month.split("-");
   return LONG_MONTHS[Number(m)] ? `${LONG_MONTHS[Number(m)]} ${year}` : month;
+}
+
+/** The month of the observation `asOf` would return, so a reading can say which month it is. */
+function asOfMonth(series: readonly SignalRow[], month: string): string | null {
+  let best: SignalRow | null = null;
+  for (const row of series) {
+    if (row[0] <= month && (!best || row[0] > best[0])) best = row;
+  }
+  return best ? best[0] : null;
+}
+
+/** " (as of March 2026)" for a series at `month`, or "" when the series has no reading yet. */
+function datedBy(series: readonly SignalRow[], month: string): string {
+  const m = asOfMonth(series, month);
+  return m ? ` (as of ${longMonth(m)})` : "";
 }
 
 /** Most recent observation at or before `month`. Series have different frequencies. */
@@ -134,13 +151,39 @@ export function burdenSeries(
     });
 }
 
+/**
+ * Where "No, but close" starts and where "No" gives way to "No, cheaper than
+ * usual". Both are OUR choice, not a published threshold, and the method page
+ * says so. The share is the part of the county's own record that was cheaper.
+ */
+export const WORST_TIME_CLOSE = 0.85;
+export const WORST_TIME_MIDDLE = 0.5;
+
+export function worstTimeOpening(percentileWorseThan: number, isWorstOnRecord: boolean): string {
+  if (isWorstOnRecord) return "Yes.";
+  if (percentileWorseThan >= WORST_TIME_CLOSE) return "No, but close.";
+  if (percentileWorseThan >= WORST_TIME_MIDDLE) return "No.";
+  return "No, cheaper than usual.";
+}
+
 export interface WorstTimeVerdict {
+  /** The record's last period, at that period's own rate. */
   latest: BurdenPoint;
   /** 1 = the single worst month on record. */
   rank: number;
   totalMonths: number;
-  /** Share of months in history that were CHEAPER than now. */
+  /** Share of months in history that were CHEAPER than the last period. */
   percentileWorseThan: number;
+  /**
+   * The same price and income at the latest published rate, an estimate. Null
+   * when no rate was given.
+   */
+  atLatestRate: {
+    point: BurdenPoint;
+    rate: LatestRate;
+    percentileWorseThan: number;
+    worseThanEveryPeriod: boolean;
+  } | null;
   worstEver: BurdenPoint;
   bestEver: BurdenPoint;
   medianPaymentToIncome: number;
@@ -148,7 +191,22 @@ export interface WorstTimeVerdict {
   answer: string;
 }
 
-export function worstTimeToBuy(county: CaCounty = DEFAULT_COUNTY, anchorPrice?: number): WorstTimeVerdict {
+/** The last period's price and income, at another rate. */
+export function burdenAtRate(latest: BurdenPoint, rate: number, downPercent = 0.2): BurdenPoint {
+  const payment = monthlyPayment(latest.price * (1 - downPercent), rate, 30);
+  return {
+    ...latest,
+    rate,
+    payment,
+    paymentToIncome: (payment * 12) / latest.income,
+  };
+}
+
+export function worstTimeToBuy(
+  county: CaCounty = DEFAULT_COUNTY,
+  anchorPrice?: number,
+  latestRate?: LatestRate | null
+): WorstTimeVerdict {
   const series = burdenSeries(county, anchorPrice);
   const latest = series[series.length - 1]!;
   const sorted = [...series].sort((a, b) => b.paymentToIncome - a.paymentToIncome);
@@ -158,28 +216,69 @@ export function worstTimeToBuy(county: CaCounty = DEFAULT_COUNTY, anchorPrice?: 
   const median = sorted[Math.floor(sorted.length / 2)]!.paymentToIncome;
 
   const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
+  const cheaperShare = (v: number) => series.filter((p) => p.paymentToIncome < v).length / series.length;
+  const sinceYear = series[0]!.month.slice(0, 4);
+  const period = (month: string) => recordPeriod(historyFor(county).stepMonths, month);
+
+  const live = latestRate ? burdenAtRate(latest, latestRate.rate) : null;
+  const liveShare = live ? cheaperShare(live.paymentToIncome) : null;
+  const liveWorst = live ? live.paymentToIncome > worstEver.paymentToIncome : false;
+
+  // The opening is judged on the newest figure there is: the estimate at the
+  // latest rate when we have one, otherwise the record's own last period.
+  const share = liveShare ?? (series.length - rank) / series.length;
+  const isWorst = live ? liveWorst : rank === 1;
 
   // The record is quarterly or annual, never monthly, and a raw "2023-12" in
   // prose is a database key rather than a date somebody reads.
-  const answer =
-    rank === 1
-      ? `Yes. At ${pct(latest.paymentToIncome)} of median household income, this is the most expensive it has been in the ${series.length} readings on record.`
-      : `No, but close. Today costs ${pct(latest.paymentToIncome)} of median household income, worse than ` +
-        `${(((series.length - rank) / series.length) * 100).toFixed(0)}% of the record since ${series[0]!.month.slice(0, 4)}. ` +
-        `The worst was ${longMonth(worstEver.month)} at ${pct(worstEver.paymentToIncome)}, at ${pct(worstEver.rate)} rates. ` +
-        `Typical is ${pct(median)}.`;
+  const dated =
+    `In ${period(latest.month)}, at an average rate of ${ratePct(latest.rate)}, the payment on a typical home took ` +
+    `${pct(latest.paymentToIncome)} of median household income, worse than ` +
+    `${(((series.length - rank) / series.length) * 100).toFixed(0)}% of the record since ${sinceYear}.`;
+  const estimate = live
+    ? ` At ${latestRateLabel(latestRate!)}, ${LATEST_RATE_ESTIMATE}, it would take ${pct(live.paymentToIncome)}, ` +
+      `${liveWorst ? "worse than every period on record" : `worse than ${(liveShare! * 100).toFixed(0)}% of the record`}.`
+    : "";
+  const tail = isWorst
+    ? ""
+    : ` The worst was ${period(worstEver.month)} at ${pct(worstEver.paymentToIncome)}, at ${ratePct(worstEver.rate)} rates. ` +
+      `Typical is ${pct(median)}.`;
+
+  const answer = `${worstTimeOpening(share, isWorst)} ${dated}${estimate}${tail}`;
 
   return {
     latest,
     rank,
     totalMonths: series.length,
     percentileWorseThan: (series.length - rank) / series.length,
+    atLatestRate:
+      live && latestRate
+        ? { point: live, rate: latestRate, percentileWorseThan: liveShare!, worseThanEveryPeriod: liveWorst }
+        : null,
     worstEver,
     bestEver,
     medianPaymentToIncome: median,
     answer,
   };
 }
+
+/**
+ * high, typical or low against a county's own record, not up or down. A
+ * direction is a prediction this site says it has not tested. The cut-offs are
+ * our choice (the top and bottom quarter of the record), and the method page
+ * says so.
+ */
+export const LEVEL_HIGH = 0.75;
+export const LEVEL_LOW = 0.25;
+export type Level = "high" | "typical" | "low";
+
+/** `share` is the part of the record that read lower than now. */
+export function levelFor(share: number): Level {
+  return share >= LEVEL_HIGH ? "high" : share < LEVEL_LOW ? "low" : "typical";
+}
+
+const shareBelow = (values: readonly number[], v: number | null): number =>
+  v === null || values.length === 0 ? 0.5 : values.filter((x) => x < v).length / values.length;
 
 // ---------------------------------------------------------------------------
 // The signal dashboard
@@ -198,8 +297,8 @@ export interface SignalReading {
   at2006Peak: number | null;
   /** What this read at the county's own bust trough. See `troughMonth`. */
   at2009Trough: number | null;
-  /** "bearish" = leaning toward prices falling; "bullish" = leaning against. */
-  lean: "bearish" | "bullish" | "neutral";
+  /** Against this series' own record: high, typical or low. Not a direction. */
+  level: Level;
   reading: string;
   caveat?: string;
 }
@@ -246,7 +345,8 @@ export function troughOfBust(county: CaCounty = DEFAULT_COUNTY): string {
 
 export function crashSignals(
   county: CaCounty = DEFAULT_COUNTY,
-  anchorPrice?: number
+  anchorPrice?: number,
+  latestRate?: LatestRate | null
 ): {
   readings: SignalReading[];
   /** The county's own bubble peak, for labelling the comparison column. */
@@ -275,6 +375,8 @@ export function crashSignals(
         : `all ${declineCount} declines on record`;
 
   const nowMonth = latest.month;
+  const delinqSorted = MORTGAGE_DELINQUENCY.map((r) => r[1]).sort((a, b) => a - b);
+  const delinqMedian = delinqSorted[Math.floor(delinqSorted.length / 2)]!;
   const supplyNow = asOf(NEW_HOME_SUPPLY, nowMonth);
   const delinqNow = asOf(MORTGAGE_DELINQUENCY, nowMonth);
   const unempNow = asOf(CA_UNEMPLOYMENT, nowMonth);
@@ -287,23 +389,30 @@ export function crashSignals(
       unit: "% of income",
       at2006Peak: (at(PEAK_2006)?.paymentToIncome ?? 0) * 100,
       at2009Trough: (at(TROUGH_2009)?.paymentToIncome ?? 0) * 100,
-      lean: "bearish",
+      level: levelFor(shareBelow(series.map((p) => p.paymentToIncome), latest.paymentToIncome)),
       // "About what it cost at the 2006 peak" was hardcoded prose printed over
       // per-county numbers that contradicted it, and "both declines" is wrong in
       // the 17 counties with one and the 16 with three.
       reading: (() => {
         const then = (at(PEAK_2006)?.paymentToIncome ?? 0) * 100;
-        const now = latest.paymentToIncome * 100;
-        const gap = then > 0 ? now / then - 1 : 0;
-        const versus =
-          Math.abs(gap) < 0.05
+        const versusPeak = (nowPct: number) => {
+          const gap = then > 0 ? nowPct / then - 1 : 0;
+          return Math.abs(gap) < 0.05
             ? `About what it cost at the ${peakYear} peak`
             : gap > 0
               ? `${(gap * 100).toFixed(0)}% MORE than it cost at the ${peakYear} peak`
               : `${(-gap * 100).toFixed(0)}% less than it cost at the ${peakYear} peak`;
+        };
+        const now = latest.paymentToIncome * 100;
+        const liveNow = latestRate ? burdenAtRate(latest, latestRate.rate).paymentToIncome * 100 : null;
         return (
-          `${versus}, relative to income. Being this stretched preceded ${declinePhrase}, and persisted for years ` +
-          `before ${declineCount === 1 ? "it" : "any of them"} broke.`
+          `${versusPeak(now)}, relative to income (as of ${longMonth(nowMonth)}, at ${ratePct(latest.rate)}). ` +
+          (liveNow === null
+            ? ""
+            : `At ${latestRateLabel(latestRate!)}, ${LATEST_RATE_ESTIMATE}: ${liveNow.toFixed(1)}% of income, ` +
+              `${versusPeak(liveNow).replace(/^A/, "a")}. `) +
+          `Whether a ratio like this predicts a decline is not tested here: ${county} County has ` +
+          `${declineCount === 1 ? "one decline" : `${declineCount} declines`} on record, too few to say.`
         );
       })(),
     },
@@ -314,19 +423,23 @@ export function crashSignals(
       unit: "x income",
       at2006Peak: at(PEAK_2006)?.priceToIncome ?? null,
       at2009Trough: at(TROUGH_2009)?.priceToIncome ?? null,
-      lean: "bearish",
+      level: levelFor(shareBelow(series.map((p) => p.priceToIncome), latest.priceToIncome)),
       // Derived, not written down. The trough multiple was hardcoded as "~6x",
       // which was true at one anchor price and printed directly above a card
       // showing a different number at any other.
       reading: (() => {
         const peak = at(PEAK_2006)?.priceToIncome;
         const trough = at(TROUGH_2009)?.priceToIncome;
+        // "Below" printed beside an identical figure (15.6x against 15.6x) reads
+        // as a contradiction, so equal to one decimal is "about the same".
         const head =
           peak === undefined
             ? ""
-            : latest.priceToIncome >= peak
-              ? `Above the ${peakYear} peak multiple of ${peak.toFixed(1)}x. `
-              : `Below the ${peakYear} peak multiple of ${peak.toFixed(1)}x. `;
+            : latest.priceToIncome.toFixed(1) === peak.toFixed(1)
+              ? `About the same as the ${peakYear} peak multiple of ${peak.toFixed(1)}x (as of ${longMonth(nowMonth)}). `
+              : latest.priceToIncome > peak
+                ? `Above the ${peakYear} peak multiple of ${peak.toFixed(1)}x (as of ${longMonth(nowMonth)}). `
+                : `Below the ${peakYear} peak multiple of ${peak.toFixed(1)}x (as of ${longMonth(nowMonth)}). `;
         if (!trough) return head || `No comparison available for this county.`;
         const fall = 1 - trough / latest.priceToIncome;
         // A trough multiple ABOVE today's prints a negative "decline", which is
@@ -348,7 +461,7 @@ export function crashSignals(
       unit: "months",
       at2006Peak: asOf(NEW_HOME_SUPPLY, PEAK_2006),
       at2009Trough: asOf(NEW_HOME_SUPPLY, TROUGH_2009),
-      lean: "bearish",
+      level: levelFor(shareBelow(NEW_HOME_SUPPLY.map((r) => r[1]), supplyNow)),
       // Both halves of this used to be asserted. "Above the 2006 peak and near
       // 2009 levels" is false against the card's own numbers in most counties,
       // and "the strongest historical link" is wrong in four.
@@ -368,14 +481,14 @@ export function crashSignals(
           Math.abs(b.r) > Math.abs(a.r) ? b : a
         );
         return (
-          (parts.length ? `Currently ${parts.join(" and ")}. ` : "") +
+          (parts.length ? `${parts.join(" and ")[0]!.toUpperCase()}${parts.join(" and ").slice(1)}${datedBy(NEW_HOME_SUPPLY, nowMonth)}. ` : "") +
           (strongest.key === "supply"
             ? `Of everything here, this has the strongest historical link to what prices did next in ${county} County.`
             : `In ${county} County the strongest historical link is ${strongest.label.toLowerCase()}, not this one.`)
         );
       })(),
       caveat:
-        "NEW CONSTRUCTION ONLY. Builders carry far more spec inventory than in the 1990s, so eras aren't directly comparable. Existing-home supply, the market you actually shop, runs around 4.6 months.",
+        "NEW CONSTRUCTION ONLY. Builders carry far more spec inventory than in the 1990s, so eras aren't directly comparable. Existing-home supply, the market you actually shop, is a different measure and is not in this data.",
     },
     {
       key: "delinquency",
@@ -384,21 +497,32 @@ export function crashSignals(
       unit: "%",
       at2006Peak: asOf(MORTGAGE_DELINQUENCY, PEAK_2006),
       at2009Trough: asOf(MORTGAGE_DELINQUENCY, TROUGH_2009),
-      lean: "bullish",
+      level: levelFor(shareBelow(MORTGAGE_DELINQUENCY.map((r) => r[1]), delinqNow)),
       // "Near historic lows" was asserted while 21% of the record sits lower and
       // the peak-year reading was lower still. Derive the percentile.
       reading: (() => {
         const lower = delinqNow === null ? 0 : MORTGAGE_DELINQUENCY.filter((r) => r[1] < delinqNow).length;
         const share = MORTGAGE_DELINQUENCY.length ? lower / MORTGAGE_DELINQUENCY.length : 0;
         const peak = asOf(MORTGAGE_DELINQUENCY, PEAK_2006);
-        return (
-          `Lower than ${((1 - share) * 100).toFixed(0)}% of the record` +
-          (peak !== null && delinqNow !== null && peak < delinqNow
-            ? `, though the ${peakYear} peak itself read lower still at ${peak.toFixed(2)}%. `
-            : `. `) +
-          `Still the strongest argument that this isn't 2008: a crash needs forced sellers, and borrowers on cheap ` +
-          `fixed rates aren't defaulting, so the distressed supply that drove the last collapse isn't there.`
-        );
+        const head =
+          `As of ${longMonth(asOfMonth(MORTGAGE_DELINQUENCY, nowMonth) ?? nowMonth)}, lower than ` +
+          `${((1 - share) * 100).toFixed(0)}% of the record`;
+        if (peak === null || delinqNow === null) return `${head}.`;
+        // Calm delinquency at the last peak was followed by a fall, so calm
+        // delinquency today cannot be offered as a reason it will not happen.
+        if (peak < delinqNow) {
+          return (
+            `${head}, though the ${peakYear} peak itself read lower still at ${peak.toFixed(2)}%. Prices fell after ` +
+            `that, so calm credit did not warn of the last decline.`
+          );
+        }
+        if (peak <= delinqMedian) {
+          return (
+            `${head}. It read ${peak.toFixed(2)}% at the ${peakYear} peak, no higher than the median of this series, ` +
+            `and prices fell anyway, so calm credit did not warn of the last decline.`
+          );
+        }
+        return `${head}. It was already ${peak.toFixed(2)}% at the ${peakYear} peak, above the median of this series.`;
       })(),
     },
     {
@@ -408,20 +532,15 @@ export function crashSignals(
       unit: "%",
       at2006Peak: asOf(CA_UNEMPLOYMENT, PEAK_2006),
       at2009Trough: asOf(CA_UNEMPLOYMENT, TROUGH_2009),
-      // "Low" and bullish while sitting ABOVE the peak-year reading in 51
-      // counties is not a read, it is a label. Derive the lean too.
-      lean: (() => {
-        const peak = asOf(CA_UNEMPLOYMENT, PEAK_2006);
-        return peak !== null && unempNow !== null && unempNow > peak * 1.1 ? "neutral" : "bullish";
-      })(),
+      level: levelFor(shareBelow(CA_UNEMPLOYMENT.map((r) => r[1]), unempNow)),
       reading: (() => {
         const peak = asOf(CA_UNEMPLOYMENT, PEAK_2006);
         const head =
           peak === null || unempNow === null
             ? ""
             : unempNow > peak * 1.1
-              ? `At ${unempNow.toFixed(1)}%, higher than the ${peak.toFixed(1)}% California carried into the ${peakYear} peak. `
-              : `At ${unempNow.toFixed(1)}%, at or below the ${peak.toFixed(1)}% California carried into the ${peakYear} peak. `;
+              ? `At ${unempNow.toFixed(1)}%${datedBy(CA_UNEMPLOYMENT, nowMonth)}, higher than the ${peak.toFixed(1)}% California carried into the ${peakYear} peak. `
+              : `At ${unempNow.toFixed(1)}%${datedBy(CA_UNEMPLOYMENT, nowMonth)}, no more than 10% above the ${peak.toFixed(1)}% California carried into the ${peakYear} peak. `;
         return (
           head +
           `Job losses turn a slowdown into a cascade, and decide whether you could buy a dip at all: you have to still ` +
@@ -431,10 +550,57 @@ export function crashSignals(
     },
   ];
 
-  const summary =
-    `Valuation says stretched; credit says stable. ${declinePhrase[0]!.toUpperCase()}${declinePhrase.slice(1)} needed ` +
-    `both a stretched valuation AND a trigger: a recession in 1990, a credit collapse in 2008. The valuation is here ` +
-    `and the trigger isn't, which argues for a grind, not a break. A recession would supply it.`;
+  // Readings only, each computed for this county. It used to print "Valuation
+  // says stretched; credit says stable ... a grind, not a break" everywhere,
+  // which is a forecast this panel has too few declines to test.
+  const payNow = latest.paymentToIncome;
+  const payPeak = at(PEAK_2006)?.paymentToIncome ?? 0;
+  const payLive = latestRate ? burdenAtRate(latest, latestRate.rate).paymentToIncome : null;
+
+  // Both figures, no verdict. At the March rate San Diego sat well under its
+  // peak and at the latest rate it is about level with it, so "stretched" and
+  // "not stretched" each held for one figure and failed for the other.
+  const valuation =
+    `Valuation: payment-to-income was ${(payNow * 100).toFixed(1)}% in ${recordPeriod(historyFor(county).stepMonths, nowMonth)} (at an average rate of ${ratePct(latest.rate)}), ` +
+    `against ${(payPeak * 100).toFixed(1)}% at its ${peakYear} peak` +
+    (payLive === null
+      ? "."
+      : `. At ${latestRateLabel(latestRate!)}, ${LATEST_RATE_ESTIMATE}, it is ${(payLive * 100).toFixed(1)}%.`);
+
+  // The income series ends before the price series does, so name the year used.
+  const incomeYear = Math.min(Number(nowMonth.slice(0, 4)), Number(SIGNALS_INCOME_LAST_YEAR));
+
+  const judgement =
+    payNow > AFFORDABILITY_EFFORT
+      ? ` That is above the ${AFFORDABILITY_EFFORT * 100}% rule of thumb this site uses for affordable.`
+      : "";
+  const share =
+    `Principal and interest on a typical ${county} County home with 20% down takes ` +
+    `${Math.round(payNow * 100)}% of California's median household income in ${incomeYear}.${judgement}`;
+
+  const delinqMonth = asOfMonth(MORTGAGE_DELINQUENCY, nowMonth);
+  const credit =
+    delinqNow === null || delinqMonth === null
+      ? `Credit: no delinquency reading is available.`
+      : `Credit: national mortgage delinquency was ${delinqNow.toFixed(2)}% in ${longMonth(delinqMonth)}, ` +
+        `${delinqNow <= delinqMedian ? "at or below" : "above"} the median of this series (${delinqMedian.toFixed(2)}%).`;
+
+  const supplyMonth = asOfMonth(NEW_HOME_SUPPLY, nowMonth);
+  const supplyThen = asOf(NEW_HOME_SUPPLY, PEAK_2006);
+  let supply = "";
+  if (supplyNow !== null && supplyMonth !== null && supplyThen !== null) {
+    const reading = `${supplyNow.toFixed(1)} months in ${longMonth(supplyMonth)}`;
+    const then = `${supplyThen.toFixed(1)} at the ${peakYear} peak`;
+    if (supplyNow > supplyThen * 1.05) {
+      supply = `National new-home supply is above its peak-year level: ${reading}, against ${then}`;
+    } else {
+      const lead = supplyNow < supplyThen * 0.95 ? "below" : "about level with";
+      supply = `National new-home supply was ${reading}, ${lead} the ${then}`;
+    }
+    supply += " (new homes only, and eras are not directly comparable).";
+  }
+
+  const summary = [valuation, share, credit, supply].filter(Boolean).join(" ");
 
   return {
     readings,
@@ -454,6 +620,7 @@ export function crashSignals(
       "Supply and delinquency are national; unemployment and income are STATEWIDE California, not your county. Income is annual, ending " +
         SIGNALS_INCOME_LAST_YEAR +
         ", carried forward after that, which OVERSTATES the burden since incomes kept rising.",
+      SPIKE_CAVEAT,
       "Every indicator here is backward-looking. Markets turn on what has not happened yet.",
     ],
   };

@@ -22,22 +22,13 @@
 
 import { computeMortgageInsurance } from "./mortgage.ts";
 import { countyTaxRate } from "./data/ca-property.ts";
-import { saltCap, standardDeductionFor } from "./data/federal-tax.ts";
-import { DEFAULT_MARGINAL_TAX_RATE, type RentVsBuyInput, type ScalingCosts, type SweepBase } from "./rent-vs-buy.ts";
+import { filingStatusFor } from "./data/income-tax.ts";
+import { limitYearFor } from "./limit-year.ts";
+import { type RentVsBuyInput, type ScalingCosts, type SweepBase } from "./rent-vs-buy.ts";
 import type { ScenarioInput, ScenarioResult } from "./types.ts";
 
 /** The lines a lender escrows or bills monthly, excluding mortgage insurance. */
 const CARRYING_KEYS = ["propertyTax", "homeownersInsurance", "hoa", "melloRoos"];
-
-/**
- * Estimated state income tax as a share of gross, for the SALT bucket.
- *
- * California's brackets top out at 13.3%, but nobody pays the top rate on every
- * dollar. 7% is roughly the effective state rate for a household in the low
- * $200,000s. It only matters here through the SALT cap, which most California
- * buyers hit on property tax alone.
- */
-export const ASSUMED_STATE_TAX_SHARE = 0.07;
 
 export interface MarketAssumptions {
   monthlyRent: number;
@@ -48,7 +39,6 @@ export interface MarketAssumptions {
   monthlyRentalIncome?: number;
   propertyTaxGrowth?: number;
   sellingCostRate?: number;
-  marginalTaxRate?: number;
   years?: number;
 }
 
@@ -78,7 +68,10 @@ export function bridgeScenario(
   const maintenance = result.lines.find((l) => l.key === "maintenanceReserve")?.monthly ?? 0;
   const mi = result.lines.find((l) => l.key === "mortgageInsurance")?.monthly ?? 0;
 
-  const closingCosts = Math.max(result.cashToClose.total - down, 0);
+  // Cash at closing on top of the deposit splits in two: fees, which are gone,
+  // and the escrow deposit, which stays the buyer's money.
+  const escrowDeposit = result.cashToClose.estimatedPrepaidsAndImpounds;
+  const closingCosts = Math.max(result.cashToClose.total - down - escrowDeposit, 0);
   const closingCostRate = price > 0 ? closingCosts / price : 0;
 
   const baseLoan = result.loan.baseLoanAmount;
@@ -87,7 +80,10 @@ export function bridgeScenario(
   const carryingRate = input.propertyTaxRate ?? countyTaxRate(input.county);
   const incomes = input.household.grossAnnualIncomes;
   const grossIncome = incomes.reduce((a, b) => a + b, 0);
+  // Tax figures change on 1 January, the same switch as the loan limits.
+  const taxYear = limitYearFor(input.asOf).year;
 
+  const propertyTaxCharged = result.lines.find((l) => l.key === "propertyTax")?.annual ?? price * carryingRate;
   const base: SweepBase = {
     interestRate: input.interestRate,
     termYears: input.termYears,
@@ -98,16 +94,14 @@ export function bridgeScenario(
     monthlyRentalIncome: market.monthlyRentalIncome ?? 0,
     propertyTaxGrowth: market.propertyTaxGrowth ?? 0.02,
     sellingCostRate: market.sellingCostRate ?? 0.06,
-    marginalTaxRate: market.marginalTaxRate ?? DEFAULT_MARGINAL_TAX_RATE,
-    // State income tax plus property tax: the deductions already in play before
-    // any mortgage interest counts. Capped, and the cap itself phases out.
-    otherItemizedDeductions: Math.min(
-      grossIncome * ASSUMED_STATE_TAX_SHARE + price * carryingRate,
-      saltCap(grossIncome)
-    ),
-    // Two earners have to clear twice the floor before itemising is worth
-    // anything, so a two-income household often gets LESS mortgage subsidy.
-    standardDeduction: standardDeductionFor(incomes),
+    // Relief is worked out from the schedules for this household, not from a rate.
+    tax: {
+      grossIncome,
+      status: filingStatusFor(incomes),
+      year: taxYear,
+      // What the cost breakdown charges, so the $7,000 homeowners' exemption comes off when claimed.
+      propertyTax: propertyTaxCharged,
+    },
     ...(market.years ? { years: market.years } : {}),
   };
 
@@ -118,9 +112,11 @@ export function bridgeScenario(
     // The residual: insurance, HOA, Mello-Roos, and the fixed dollar effect of
     // the homeowners' exemption on the tax line.
     fixedMonthly: carrying - (price * carryingRate) / 12,
+    propertyTaxExemptionAnnual: Math.max(price * carryingRate - propertyTaxCharged, 0),
     mortgageInsuranceRate: totalLoan > 0 ? (mi * 12) / totalLoan : 0,
     mortgageInsuranceEndsMonth: mortgageInsuranceEndsMonth(input, result),
     financedFeeRate: baseLoan > 0 ? result.loan.financedUpfrontFee / baseLoan : 0,
+    escrowRate: price > 0 ? escrowDeposit / price : 0,
   };
 
   const itemised: RentVsBuyInput = {
@@ -129,6 +125,7 @@ export function bridgeScenario(
     downPaymentAmount: down,
     loanAmount: totalLoan,
     closingCosts,
+    escrowDeposit,
     monthlyCarryingCosts: carrying,
     monthlyMaintenance: maintenance,
     monthlyMortgageInsurance: mi,
