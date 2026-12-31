@@ -55,7 +55,7 @@ test("D: no county below the 50th percentile is told 'but close'", () => {
 
 test("E: with no live rate the answer still dates its figure and names its rate", () => {
   const v = worstTimeToBuy("San Diego");
-  assert.match(v.answer, /In March 2026, at 6\.11%/);
+  assert.match(v.answer, /In the quarter ending March 2026, at an average rate of 6\.11%/);
   assert.doesNotMatch(v.answer, /\bToday\b/);
   assert.equal(v.atLatestRate, null);
 });
@@ -63,7 +63,7 @@ test("E: with no live rate the answer still dates its figure and names its rate"
 test("E: with a live rate both figures are given, the second dated and called an estimate", () => {
   const v = worstTimeToBuy("San Diego", undefined, LIVE);
   assert.ok(v.atLatestRate);
-  assert.match(v.answer, /In March 2026, at 6\.11%/);
+  assert.match(v.answer, /In the quarter ending March 2026, at an average rate of 6\.11%/);
   assert.match(v.answer, /58\.4%/);
   assert.match(v.answer, /At 7\.21% \(Freddie Mac, December 24, 2026\)/);
   assert.match(v.answer, /65\.5%/);
@@ -105,7 +105,7 @@ test("E: buying power names its month and rate, and gives the figure at the late
   assert.match(v.blueberries, /buying power as in 1984/);
   assert.doesNotMatch(v.blueberries, /same price-to-income ratio/);
   assert.doesNotMatch(v.blueberries, /today's rate/);
-  assert.match(v.blueberries, /March 2026, 6\.11%/);
+  assert.match(v.blueberries, /the quarter ending March 2026, at an average rate of 6\.11%/);
   assert.ok(v.atLatestRate);
   assert.ok(v.atLatestRate!.purchasingRatio < v.latest.purchasingRatio);
   assert.match(v.blueberries, /7\.21%/);

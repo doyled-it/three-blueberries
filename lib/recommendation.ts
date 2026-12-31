@@ -392,7 +392,7 @@ function caveatsFor(input: ScenarioInput, result: ScenarioResult): string[] {
   if (result.trueMonthlyTotal > result.lenderMonthlyTotal) {
     caveats.push(
       `The lender is underwriting ${money(result.lenderMonthlyTotal)}/month. What actually leaves your account is ` +
-        `${money(result.trueMonthlyTotal)}, because maintenance is real and lenders do not count it.`
+        `${money(result.trueMonthlyTotal)} on average, before tax relief, because maintenance is real and lenders do not count it.`
     );
   }
   if (input.melloRoosAnnual === 0) {

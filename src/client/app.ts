@@ -292,7 +292,7 @@ function renderPrintReport(input: ScenarioInput, result: ScenarioResult): void {
     </dl>
     <div class="print-report__totals">
       <div><span>Lender total</span><strong>${money(result.lenderMonthlyTotal)}/mo</strong><small>what a mortgage calculator shows you</small></div>
-      <div class="print-report__true"><span>True monthly cost</span><strong>${money(result.trueMonthlyTotal)}/mo</strong><small>what actually leaves your account</small></div>
+      <div class="print-report__true"><span>True monthly cost</span><strong>${money(result.trueMonthlyTotal)}/mo</strong><small>what actually leaves your account, on average, before tax relief</small></div>
     </div>`;
 }
 
@@ -331,7 +331,7 @@ function render(): void {
      </div>` +
     extraLines.map((l) => renderLine(l, true)).join("") +
     `<div class="total">
-       <span>True monthly cost, <em>what actually leaves your account</em></span>
+       <span>True monthly cost, <em>what actually leaves your account, on average, before tax relief</em></span>
        <strong>${money(result.trueMonthlyTotal)}/mo</strong>
      </div>`;
 
@@ -568,7 +568,7 @@ function renderCohort(input: ScenarioInput): void {
   // were too late to catch it is backwards. Three cases, not two.
   const boughtInWindow = purchaseMonth >= REFI_WINDOW.from && purchaseMonth <= REFI_WINDOW.to;
   const refiNote = c.refinancedMonth
-    ? ` and refinanced their remaining balance to ${pct(c.effectiveRate)} in ${longMonth(c.refinancedMonth)}. The cheapest month on record`
+    ? ` and refinanced their remaining balance to ${pct(c.effectiveRate)} in the quarter ending ${longMonth(c.refinancedMonth)}. The cheapest quarter on record`
     : boughtInWindow
       ? ` at ${pct(c.rateThen)}, straight into the cheap-money window, so they never needed to refinance`
       : ` at ${pct(c.rateThen)}, after the ${REFI_WINDOW.from.slice(0, 4)}-${REFI_WINDOW.to.slice(0, 4)} refinance window had closed`;
@@ -605,7 +605,7 @@ function renderCohort(input: ScenarioInput): void {
 
   $("cohortNotes").innerHTML = [
     `After ${c.yearsHeld.toFixed(0)} years they've captured ${money(c.equityGained)} in appreciation, which becomes the down payment on the next house. This is how repeat buyers outbid you. The median repeat buyer is 62 and arrives with equity, not salary.`,
-    `A second income moves this more than anything you can control. Most buyers have one: 61% are married couples.`,
+    `A second income moves this more than anything you can control. In NAR's 2026 Profile of Home Buyers and Sellers, 47% of first-time buyers were married couples.`,
     `Prop 13 is why the gap persists. Their assessed value can rise at most 2% a year whatever the house is worth; yours resets to what you pay, the day you pay it.`,
   ]
     .map((n) => `<li>${n}</li>`)
@@ -727,7 +727,7 @@ function renderHistory(county: CaCounty, anchorPrice: number): void {
           through ${longMonth(status.month)}.
           ${
             status.percentOffRecentPeak > -1
-              ? `Nothing is falling here yet.`
+              ? `Through ${longMonth(status.month)}, nothing was falling here.`
               : `Real, but small.`
           }
           The ${worst.peakMonth.slice(0, 4)} crash fell ${Math.abs(worst.depthPercent).toFixed(0)}%.
@@ -991,7 +991,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
       }</span>
     </div>
     <div class="stat">
-      <span class="stat__label">Rate is the biggest lever</span>
+      <span class="stat__label">What the rate does</span>
       <span class="stat__value">${money(maxPriceForHoldPeriod({ ...sweepBase, interestRate: 0.045 }, scaling, holdYears, downPercent, closingCostRate) ?? 0)}</span>
       <span class="stat__note">What you could pay at 4.5% instead of ${pct(input.interestRate)}, same horizon.</span>
     </div>`;
@@ -1097,7 +1097,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
       : exactThreshold >= RATE_SOLVER_CEILING
         ? `${money(input.purchasePrice)} works at any rate you could realistically be quoted. `
         : exactThreshold >= input.interestRate
-          ? `${money(input.purchasePrice)} works at today's ${pct(input.interestRate)}, with room up to ${pct(exactThreshold, 2)}. `
+          ? `${money(input.purchasePrice)} works at ${pct(input.interestRate)} and at any rate up to about ${pct(exactThreshold, 0)}. `
           : `${money(input.purchasePrice)} needs a rate at or under ${pct(exactThreshold, 2)}, against ${pct(input.interestRate)} today. `;
   $("buyZoneNote").textContent =
     `Below the blue line, buying beats renting over ${holdYears} years. Above it, renting wins. ` +
@@ -1192,7 +1192,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
   // has to follow the county selector like everything else in this panel.
   const capRegion = rentCapRegionFor(input.county);
   $("rentCapNote").textContent =
-    `Where the blue line sits below the orange one, buying wins over your horizon. California caps annual rent ` +
+    `Where the blue line sits below the orange one, owning has pulled ahead at some point before you sell. It can fall behind again, so see the window above. California caps annual rent ` +
     `increases at ${pct(statutoryRentCap(input.county), 1)} in ${input.county} County under AB 1482 ` +
     `(5% plus the CPI for ${capRegion.label}, never above 10%), for increases taking effect from 1 August 2026 to ` +
     `31 July 2027. That is a ceiling, not a forecast.`;
@@ -1367,8 +1367,8 @@ function renderWhereItWorks(county: CaCounty): void {
       <span class="stat__label">${county} County, on its own income</span>
       <span class="stat__value">${here.yearsOfIncome.toFixed(1)}x<span class="stat__unit"> years of local pay</span></span>
       <span class="stat__note">
-        A typical single-family home here is ${money(here.homeValue)}. The people who live and work here
-        earn a median of ${money(here.income)}. That makes it the ${rank}${ordinal(rank)} least affordable of the 58
+        A typical single-family home here is ${money(here.homeValue)}. Households here have a
+        median income of ${money(here.income)}. That makes it the ${rank}${ordinal(rank)} least affordable of the 58
         counties, measured against local pay.
       </span>
     </div>
@@ -1389,8 +1389,8 @@ function renderWhereItWorks(county: CaCounty): void {
       <span class="stat__label">Better pay, worse housing</span>
       <span class="stat__value">r = +${trap.payVsMultiple.toFixed(2)}</span>
       <span class="stat__note">
-        Correlation between what a county pays and how many years of that pay a house costs. Prices track pay at
-        +${trap.payVsPrice.toFixed(2)}, which is why the raise does not reach the house.
+        Correlation between what a county pays and how many years of that pay a house costs. Prices and incomes rise together
+        across counties (+${trap.payVsPrice.toFixed(2)}).
       </span>
     </div>`;
 

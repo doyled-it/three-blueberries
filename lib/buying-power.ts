@@ -25,7 +25,7 @@ import type { CaCounty } from "./data/ca-loan-limits.ts";
 import { CA_MEDIAN_INCOME, CPI, CPI_LATEST, SIGNALS_INCOME_LAST_YEAR } from "./data/signals.ts";
 import { DEFAULT_ANCHOR_PRICE } from "./history.ts";
 import { longMonth } from "./signals.ts";
-import { LATEST_RATE_ESTIMATE, latestRateLabel, ratePct, type LatestRate } from "./latest-rate.ts";
+import { LATEST_RATE_ESTIMATE, latestRateLabel, ratePct, recordPeriod, type LatestRate } from "./latest-rate.ts";
 
 /** The share of gross income a household is assumed to put toward principal and interest. */
 export const AFFORDABILITY_EFFORT = 0.3;
@@ -250,7 +250,7 @@ export function buyingPowerVerdict(
       powerLost > 0
         ? `As of ${longMonth(latest.month)} that house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income. In ` +
           `${first.month.slice(0, 4)} it cost ${first.yearsOfIncome.toFixed(1)} years. To have the same buying power as in ` +
-          `${first.month.slice(0, 4)} (${first.purchasingRatio.toFixed(2)}x) at ${longMonth(latest.month)}, ${ratePct(latest.rate)}, ` +
+          `${first.month.slice(0, 4)} (${first.purchasingRatio.toFixed(2)}x) in ${recordPeriod(historyFor(county).stepMonths, latest.month)}, at an average rate of ${ratePct(latest.rate)}, ` +
           `a household would need to earn ${money(incomeNeededToday)} instead of ${money(latest.income)}.${atRateClause}`
         : `As of ${longMonth(latest.month)} that house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income, ` +
           `against ${first.yearsOfIncome.toFixed(1)} years in ${first.month.slice(0, 4)}. A typical California ` +

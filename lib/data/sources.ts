@@ -238,7 +238,7 @@ export const SOURCES = {
   "ca-county-tax-rates": {
     id: "ca-county-tax-rates",
     title: "County effective property tax rates, California",
-    publisher: "Compiled from county auditor-controller tax rate books",
+    publisher: "Our own typical values, informed by the BOE overview; not checked against each county tax roll",
     // The BOE property tax index page returned an error when we checked, so this cites the BOE overview that states the 1% base and the voter-approved add-ons.
     url: "https://www.boe.ca.gov/proptaxes/pdf/pub29.pdf",
     asOf: "2025-03-01",
@@ -310,7 +310,7 @@ export const SOURCES = {
     asOf: "2026-12-31",
     kind: "estimate",
     caveat:
-      "No lender counts this and no calculator shows it, but the roof still ages. 1%/year is the usual rule; older homes run higher, newer builds lower in early years. We show it separately so it never gets confused with what you're required to pay.",
+      "No lender counts this and many calculators leave it out, but the roof still ages. 1%/year is the usual rule; older homes run higher, newer builds lower in early years. We show it separately so it never gets confused with what you're required to pay.",
   },
 
   "irs-rev-proc-2025-32": {

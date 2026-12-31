@@ -49,7 +49,7 @@ npm run build
 node scripts/demo.ts   # worked scenarios in the terminal, the fastest sanity check
 ```
 
-Node 26 runs the TypeScript tests directly via type stripping. There is no test
+Node 24 (see `.nvmrc`) runs the TypeScript tests directly via type stripping. There is no test
 build step and no test framework dependency.
 
 The offline model training is Python, managed with [uv](https://docs.astral.sh/uv/):

@@ -48,3 +48,17 @@ export function latestRateLabel(l: LatestRate): string {
 /** The standing disclosure for the second figure. */
 export const LATEST_RATE_ESTIMATE =
   "holding price and income at their last known values, so it is an estimate";
+
+/**
+ * What a record row's label means. The county series are quarterly or annual
+ * AVERAGES, labelled by their last month, so "March 2026, at 6.11%" is the
+ * first-quarter average and "December 2025" for an annual county is the whole
+ * of 2025. Say so instead of naming a month the figure is not from.
+ */
+export function recordPeriod(stepMonths: number, month: string): string {
+  const [year, m] = month.split("-");
+  const name = MONTHS[Number(m) - 1];
+  if (stepMonths >= 12) return `${year}`;
+  if (stepMonths === 3 && name) return `the quarter ending ${name} ${year}`;
+  return name ? `${name} ${year}` : month;
+}

@@ -281,7 +281,7 @@ test("no county's summary draws a conclusion the panel cannot test", () => {
 });
 
 // The income series ends in 2024; a county whose prices stop earlier uses that year's income.
-const incomeYear = (summary: string) => Math.min(2024, Number(/Valuation: payment-to-income was [\d.]+% in \w+ (\d{4})/.exec(summary)![1]));
+const incomeYear = (summary: string) => Math.min(2024, Number(/Valuation: payment-to-income was [\d.]+% in (?:the quarter ending \w+ )?(\d{4})/.exec(summary)![1]));
 
 test("every summary states the county's payment share, and judges it only above the site's threshold", () => {
   let above = 0;

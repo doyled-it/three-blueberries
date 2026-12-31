@@ -360,7 +360,7 @@ function buildLines(input: ScenarioInput, loan: LoanFacts, mi: MortgageInsurance
     label: "Maintenance reserve",
     monthly: maintenanceAnnual / 12,
     annual: maintenanceAnnual,
-    basis: `${pct(maintenanceRate, 1)} of purchase price per year, the standard planning rule. No lender counts this and no calculator shows it, but the roof still ages.`,
+    basis: `${pct(maintenanceRate, 1)} of purchase price per year, the standard planning rule. No lender counts this and many calculators leave it out, but the roof still ages.`,
     confidence: "estimated",
     sourceIds: ["maintenance-reserve"],
   });

@@ -29,7 +29,7 @@ import {
 } from "./data/signals.ts";
 import { DEFAULT_ANCHOR_PRICE, SPIKE_CAVEAT, findDrawdowns } from "./history.ts";
 import { AFFORDABILITY_EFFORT } from "./buying-power.ts";
-import { LATEST_RATE_ESTIMATE, latestRateLabel, ratePct, type LatestRate } from "./latest-rate.ts";
+import { LATEST_RATE_ESTIMATE, latestRateLabel, ratePct, recordPeriod, type LatestRate } from "./latest-rate.ts";
 
 const LONG_MONTHS = [
   "",
@@ -218,6 +218,7 @@ export function worstTimeToBuy(
   const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
   const cheaperShare = (v: number) => series.filter((p) => p.paymentToIncome < v).length / series.length;
   const sinceYear = series[0]!.month.slice(0, 4);
+  const period = (month: string) => recordPeriod(historyFor(county).stepMonths, month);
 
   const live = latestRate ? burdenAtRate(latest, latestRate.rate) : null;
   const liveShare = live ? cheaperShare(live.paymentToIncome) : null;
@@ -231,7 +232,7 @@ export function worstTimeToBuy(
   // The record is quarterly or annual, never monthly, and a raw "2023-12" in
   // prose is a database key rather than a date somebody reads.
   const dated =
-    `In ${longMonth(latest.month)}, at ${ratePct(latest.rate)}, the payment on a typical home took ` +
+    `In ${period(latest.month)}, at an average rate of ${ratePct(latest.rate)}, the payment on a typical home took ` +
     `${pct(latest.paymentToIncome)} of median household income, worse than ` +
     `${(((series.length - rank) / series.length) * 100).toFixed(0)}% of the record since ${sinceYear}.`;
   const estimate = live
@@ -240,7 +241,7 @@ export function worstTimeToBuy(
     : "";
   const tail = isWorst
     ? ""
-    : ` The worst was ${longMonth(worstEver.month)} at ${pct(worstEver.paymentToIncome)}, at ${ratePct(worstEver.rate)} rates. ` +
+    : ` The worst was ${period(worstEver.month)} at ${pct(worstEver.paymentToIncome)}, at ${ratePct(worstEver.rate)} rates. ` +
       `Typical is ${pct(median)}.`;
 
   const answer = `${worstTimeOpening(share, isWorst)} ${dated}${estimate}${tail}`;
@@ -560,7 +561,7 @@ export function crashSignals(
   // peak and at the latest rate it is about level with it, so "stretched" and
   // "not stretched" each held for one figure and failed for the other.
   const valuation =
-    `Valuation: payment-to-income was ${(payNow * 100).toFixed(1)}% in ${longMonth(nowMonth)} (at ${ratePct(latest.rate)}), ` +
+    `Valuation: payment-to-income was ${(payNow * 100).toFixed(1)}% in ${recordPeriod(historyFor(county).stepMonths, nowMonth)} (at an average rate of ${ratePct(latest.rate)}), ` +
     `against ${(payPeak * 100).toFixed(1)}% at its ${peakYear} peak` +
     (payLive === null
       ? "."
