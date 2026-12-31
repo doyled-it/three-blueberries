@@ -427,8 +427,203 @@ test("the maximum is attributed only as far as its source goes", () => {
     return rec.because.join(" ");
   };
   for (const text of [at("fha", 0.47), at("fha", 0.6)]) {
-    assert.doesNotMatch(text, /program's (own )?(\d+% )?maximum|program's own maximum/i);
-    assert.match(text, /lenders quote (up to )?56\.99%.*did not find in HUD's handbook/i);
+    assert.doesNotMatch(text, /program's (own )?(\d+% )?maximum|program's own maximum|the most for FHA/i);
   }
+  assert.match(at("fha", 0.47), /56\.99% is the most lenders quote.*did not find in HUD's handbook/i);
+  assert.match(at("fha", 0.6), /highest figure we found lenders quoting.*handbook did not give us a hard maximum/i);
   assert.match(at("conventional", 0.47), /Fannie Mae's automated underwriting allows up to 50%/);
+});
+
+// ---------------------------------------------------------------------------
+// Fix round 3: the income a headline names must pass the same test when entered.
+// ---------------------------------------------------------------------------
+
+const BASE_INPUT: ScenarioInput = {
+  purchasePrice: 900_000,
+  downPayment: { kind: "amount", value: 180_000 },
+  loanType: "conventional",
+  termYears: 30,
+  interestRate: 0.0721,
+  creditScore: 740,
+  asOf: "2026-12-31",
+  county: "San Diego",
+  claimHomeownersExemption: true,
+  hoaMonthly: 0,
+  melloRoosAnnual: 0,
+  household: { grossAnnualIncomes: [180_000], monthlyDebts: 750, size: 2 },
+};
+
+function namedIncome(headline: string): number {
+  const m = headline.match(/\$([\d,]+)\/year/);
+  assert.ok(m && m[1], `no income named in: ${headline}`);
+  return Number(m![1]!.replace(/,/g, ""));
+}
+
+const RICH_SAVER: SavingsPosition = { ...FLUSH, currentSavings: 1_000_000 };
+
+function recFor(input: ScenarioInput, savings: SavingsPosition = RICH_SAVER) {
+  const market = { monthlyRent: 2_750, homeAppreciation: 0.065, rentGrowth: 0.035, investmentReturn: 0.1 };
+  const result = evaluateScenario(input);
+  const bridge = bridgeScenario(input, result, market);
+  const d = decide({
+    base: bridge.base,
+    costs: bridge.costs,
+    price: input.purchasePrice,
+    holdYears: 10,
+    downPercent: bridge.downPercent,
+    closingCostRate: bridge.closingCostRate,
+  });
+  return { result, rec: recommend(input, result, d, 10, savings, market.homeAppreciation) };
+}
+
+test("I1: the income a headline names passes the same test when entered, for every loan type", () => {
+  const cases: Array<[string, Partial<ScenarioInput>]> = [
+    ["conventional", { loanType: "conventional", household: { grossAnnualIncomes: [120_000], monthlyDebts: 750, size: 2 } }],
+    ["fha", { loanType: "fha", downPayment: { kind: "percent", value: 0.035 }, household: { grossAnnualIncomes: [120_000], monthlyDebts: 750, size: 2 } }],
+    ["jumbo", { loanType: "jumbo", purchasePrice: 1_800_000, downPayment: { kind: "amount", value: 360_000 }, household: { grossAnnualIncomes: [200_000], monthlyDebts: 750, size: 2 } }],
+    ["va", { loanType: "va", downPayment: { kind: "percent", value: 0 }, household: { grossAnnualIncomes: [150_000], monthlyDebts: 750, size: 2 } }],
+    ["va-1", { loanType: "va", downPayment: { kind: "percent", value: 0 }, household: { grossAnnualIncomes: [132_000], monthlyDebts: 0, size: 1 } }],
+    ["va-high", { loanType: "va", downPayment: { kind: "percent", value: 0 }, household: { grossAnnualIncomes: [100_000], monthlyDebts: 1_500, size: 4 } }],
+  ];
+  for (const [name, o] of cases) {
+    const input = { ...BASE_INPUT, ...o } as ScenarioInput;
+    const { result, rec } = recFor(input);
+    assert.ok(!result.qualification.passesDti, `${name}: should fail the test as set up`);
+    const income = namedIncome(rec.headline);
+    const again = evaluateScenario({ ...input, household: { ...input.household, grossAnnualIncomes: [income] } });
+    assert.ok(again.qualification.passesDti, `${name}: ${income} named but still fails (${rec.headline})`);
+  }
+});
+
+test("I1: VA names the higher of the residual figure and the 60% figure", () => {
+  const input = { ...BASE_INPUT, loanType: "va", downPayment: { kind: "percent", value: 0 }, household: { grossAnnualIncomes: [132_000], monthlyDebts: 0, size: 1 } } as ScenarioInput;
+  const { result, rec } = recFor(input);
+  const floor60 = Math.ceil((result.qualification.totalObligations / 0.6) * 12);
+  assert.ok(namedIncome(rec.headline) >= floor60, rec.headline);
+});
+
+test("I1: the VA case that disagreed with itself names an income above the one entered", () => {
+  const input = { ...BASE_INPUT, loanType: "va", downPayment: { kind: "percent", value: 0 }, household: { grossAnnualIncomes: [150_000], monthlyDebts: 750, size: 2 } } as ScenarioInput;
+  const { result, rec } = recFor(input);
+  assert.equal(result.qualification.residualIncome?.passes, false);
+  assert.ok(namedIncome(rec.headline) > 150_000, rec.headline);
+});
+
+test("I2: no VA headline says debt-to-income is within the ceiling or that only debt-to-income was tested", () => {
+  const household = { grossAnnualIncomes: [180_000], monthlyDebts: 750, size: 2 };
+  const market = { monthlyRent: 2_750, homeAppreciation: 0.065, rentGrowth: 0.035, investmentReturn: 0.1 };
+  const shapes: Array<[SavingsPosition, number]> = [
+    [RICH_SAVER, 10],
+    [RICH_SAVER, 2],
+    [RICH_SAVER, 30],
+    [{ ...FLUSH, currentSavings: 40_000, monthlySavings: 0 }, 10],
+    [{ ...FLUSH, currentSavings: 40_000 }, 10],
+  ];
+  let seenPass = 0;
+  for (const [savings, hold] of shapes) {
+    const input = { ...BASE_INPUT, loanType: "va", downPayment: { kind: "percent", value: 0 }, household } as ScenarioInput;
+    const result = evaluateScenario(input);
+    const bridge = bridgeScenario(input, result, market);
+    const d = decide({ base: bridge.base, costs: bridge.costs, price: input.purchasePrice, holdYears: hold, downPercent: bridge.downPercent, closingCostRate: bridge.closingCostRate });
+    const rec = recommend(input, result, d, hold, savings, market.homeAppreciation);
+    assert.doesNotMatch(rec.headline, /ebt-to-income is within the ceiling/);
+    assert.doesNotMatch(rec.headline, /Only debt-to-income was tested/);
+    if (rec.headline.includes("residual income test passes")) {
+      seenPass++;
+      if (rec.answer === "yes" || rec.answer === "conditional") {
+        assert.match(rec.headline, /Only residual income and debt-to-income were tested, not the lender's other rules/);
+      }
+    }
+  }
+  assert.ok(seenPass >= 2, `only ${seenPass} headlines said the residual test passes`);
+});
+
+test("M1: a ratio over the ceiling with the cash short keeps the cash answer and states both facts", () => {
+  const input = { ...BASE_INPUT, household: { grossAnnualIncomes: [170_000], monthlyDebts: 750, size: 2 } } as ScenarioInput;
+  const { result, rec } = recFor(input, { ...FLUSH, currentSavings: 40_000 });
+  assert.ok(!result.qualification.passesDti);
+  assert.ok(rec.answer === "not-yet" || rec.answer === "no", rec.answer);
+  const gap = Math.round(result.cashToClose.total - 40_000).toLocaleString("en-US");
+  assert.ok(rec.headline.includes(`$${gap}`), rec.headline);
+  assert.match(rec.headline, /Above the 45% debt-to-income ceiling this page assumes/);
+  assert.match(rec.headline, /Only debt-to-income was tested/);
+});
+
+test("M1: the above-ceiling headline says only debt-to-income was tested", () => {
+  const input = { ...BASE_INPUT, household: { grossAnnualIncomes: [170_000], monthlyDebts: 750, size: 2 } } as ScenarioInput;
+  const { rec } = recFor(input);
+  assert.equal(rec.answer, "conditional");
+  assert.match(rec.headline, /Only debt-to-income was tested, not the lender's other rules/);
+});
+
+test("M2: jumbo over 43% is Only if and calls 43% a common lender ceiling", () => {
+  const input = { ...BASE_INPUT, loanType: "jumbo", purchasePrice: 1_800_000, downPayment: { kind: "amount", value: 360_000 }, household: { grossAnnualIncomes: [200_000], monthlyDebts: 750, size: 2 } } as ScenarioInput;
+  const { result, rec } = recFor(input);
+  assert.ok(result.qualification.backEndDti > 0.43);
+  assert.equal(rec.answer, "conditional");
+  assert.match(rec.headline, /43%, a common jumbo lender ceiling/);
+  assert.doesNotMatch(rec.headline, /^No/);
+});
+
+test("M2: conventional over 50% and VA residual failure stay a flat No", () => {
+  const conv = recFor({ ...BASE_INPUT, household: { grossAnnualIncomes: [110_000], monthlyDebts: 750, size: 2 } } as ScenarioInput);
+  assert.ok(conv.result.qualification.backEndDti > 0.5);
+  assert.equal(conv.rec.answer, "no");
+  const va = recFor({ ...BASE_INPUT, loanType: "va", downPayment: { kind: "percent", value: 0 }, household: { grossAnnualIncomes: [150_000], monthlyDebts: 750, size: 2 } } as ScenarioInput);
+  assert.equal(va.rec.answer, "no");
+});
+
+test("follow-up: FHA above 56.99% is Only if, says what we did not find, and names the income", () => {
+  const fha = recFor({ ...BASE_INPUT, loanType: "fha", downPayment: { kind: "percent", value: 0.2 }, household: { grossAnnualIncomes: [100_000], monthlyDebts: 750, size: 2 } } as ScenarioInput);
+  const dti = fha.result.qualification.backEndDti;
+  assert.ok(dti > 0.5699 && dti < 1, String(dti));
+  assert.equal(fha.rec.answer, "conditional");
+  assert.match(fha.rec.headline, /highest figure we found lenders quoting/);
+  assert.match(fha.rec.headline, /did not give us a hard maximum/);
+  assert.doesNotMatch(fha.rec.headline, /likely|will approve/);
+  assert.ok(namedIncome(fha.rec.headline) > 100_000);
+});
+
+test("follow-up: VA above 60% with residual income passing is Only if, calls 60% the page's own line, names the income", () => {
+  const input = { ...BASE_INPUT, loanType: "va", downPayment: { kind: "percent", value: 0 }, household: { grossAnnualIncomes: [132_000], monthlyDebts: 0, size: 1 } } as ScenarioInput;
+  // High income and heavy other debt: the ratio lands over 60% while residual income still clears.
+  const housing = evaluateScenario(input).qualification.housingPayment;
+  let found: ReturnType<typeof recFor> | null = null;
+  for (const income of [200_000, 240_000, 300_000]) {
+    for (const ratio of [0.605, 0.61, 0.62]) {
+      const debts = Math.round(ratio * (income / 12) - housing);
+      const r = recFor({ ...input, household: { grossAnnualIncomes: [income], monthlyDebts: debts, size: 1 } } as ScenarioInput);
+      const q = r.result.qualification;
+      if (!found && q.backEndDti > 0.6 && q.backEndDti < 1 && q.residualIncome?.passes) found = r;
+    }
+  }
+  assert.ok(found, "no VA case with residual passing above 60% was found");
+  assert.equal(found!.rec.answer, "conditional");
+  assert.match(found!.rec.headline, /60% ceiling this page assumes/);
+  assert.match(found!.rec.headline, /VA sets no hard limit/);
+  assert.match(found!.rec.headline, /41% guideline/);
+  assert.match(found!.rec.headline, /Only residual income and debt-to-income were tested/);
+  const income = namedIncome(found!.rec.headline);
+  const again = evaluateScenario({ ...found!.result.input, household: { ...found!.result.input.household, grossAnnualIncomes: [income] } });
+  assert.ok(again.qualification.passesDti);
+});
+
+test("follow-up: debt payments at or above the whole income are a flat No for every loan type", () => {
+  for (const loanType of ["conventional", "fha", "jumbo", "va"] as const) {
+    const base = {
+      ...BASE_INPUT,
+      loanType,
+      purchasePrice: loanType === "jumbo" ? 1_800_000 : 900_000,
+      downPayment: loanType === "va" ? { kind: "percent", value: 0 } : { kind: "percent", value: 0.2 },
+    } as ScenarioInput;
+    const monthly = evaluateScenario({ ...base, household: { grossAnnualIncomes: [100_000], monthlyDebts: 0, size: 2 } }).qualification.housingPayment;
+    // Income that makes the obligations exactly the whole income, then one dollar above it.
+    const atIncome = Math.floor(monthly * 12);
+    const atOne = recFor({ ...base, household: { grossAnnualIncomes: [atIncome], monthlyDebts: 0, size: 2 } } as ScenarioInput);
+    assert.ok(atOne.result.qualification.backEndDti >= 1, `${loanType} ${atOne.result.qualification.backEndDti}`);
+    assert.equal(atOne.rec.answer, "no", `${loanType}: ${atOne.rec.headline}`);
+    const below = recFor({ ...base, household: { grossAnnualIncomes: [atIncome + 2_000], monthlyDebts: 0, size: 2 } } as ScenarioInput);
+    assert.ok(below.result.qualification.backEndDti < 1);
+    if (loanType === "jumbo" || loanType === "fha") assert.equal(below.rec.answer, "conditional", `${loanType}: ${below.rec.headline}`);
+  }
 });

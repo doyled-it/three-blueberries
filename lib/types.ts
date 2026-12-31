@@ -188,6 +188,12 @@ export interface Qualification {
    * 41% guideline.
    */
   incomeRequiredAnnual: number;
+  /**
+   * The income the verdict names, in whole dollars, and one that passes the same
+   * test when typed back in. For VA it is the higher of the residual income
+   * figure and the income that brings debt-to-income to the page's 60% line.
+   */
+  incomeToPassAnnual: number;
   /** VA only: the residual income test, which is the one VA actually cares about. */
   residualIncome?: {
     available: number;

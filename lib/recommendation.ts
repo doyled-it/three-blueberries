@@ -157,27 +157,39 @@ export function recommend(
   }
 
   // --- gate 1: will a lender lend? -----------------------------------------
-  // The ratio against the page's ceiling is a flat No only when it is also over the
-  // program's own maximum, or when VA's residual income fails. In between, some
-  // automated approvals go higher, so the page does not say a lender will refuse.
-  // It says the ratio is over the ceiling the page assumes, and still states the rest.
+  // A ratio over the page's ceiling is a flat No only where something firm stands
+  // behind it: payments that reach or pass the whole income (arithmetic, not a
+  // program rule), VA's residual income failing, or conventional above the 50%
+  // Fannie Mae's automated underwriting allows (B3-6-02). Everywhere else some
+  // approvals go higher and no source gives a hard maximum, so the page says the
+  // ratio is over the line it assumes, and still states the rest.
   const programMax = DTI_CEILINGS[input.loanType].max;
-  const overProgramMax = q.backEndDti > programMax;
+  const isVa = input.loanType === "va";
   const residualFails = !!q.residualIncome && !q.residualIncome.passes;
-  const aboveCeilingOnly = !q.passesDti && !residualFails && !overProgramMax && !q.dtiIsGuideline;
-  if (!q.passesDti && !aboveCeilingOnly) {
-    const test = q.dtiIsGuideline
-      ? residualFails
+  const paymentsReachIncome = !(q.backEndDti < 1);
+  const conventionalOverMax = input.loanType === "conventional" && q.backEndDti > programMax;
+  const flatNo = !q.passesDti && (paymentsReachIncome || residualFails || conventionalOverMax);
+  const aboveCeilingOnly = !q.passesDti && !flatNo;
+  /** The ratio the page draws its line at: VA's own guideline is not a line, so its 60% is. */
+  const pageLine = isVa ? programMax : q.dtiCeiling;
+  const grossIncome = input.household.grossAnnualIncomes.reduce((a, b) => a + b, 0);
+  /** What a headline that passed the ratio says it passed, and what it did not test. */
+  const dtiPass = isVa ? `VA's residual income test passes` : `Debt-to-income is within the ceiling`;
+  const tested = isVa
+    ? `Only residual income and debt-to-income were tested, not the lender's other rules.`
+    : DTI_ONLY;
+  if (flatNo) {
+    const test = paymentsReachIncome
+      ? `which is your whole income or more, so the payments cannot be met`
+      : residualFails
         ? `and VA's residual income test fails on it`
-        : `over the ${pct(programMax, 0)} this page treats as the most to count on. VA itself sets no hard limit`
-      : `over ${maximumFor(input.loanType)}`;
+        : `over the 50% Fannie Mae's automated underwriting allows`;
     because.push(
       `${input.county} County, ${money(input.purchasePrice)}, and your income put you at ${pct(q.backEndDti)} ` +
         `debt-to-income, ${test}.`
     );
     conditions.push(
-      `Income of ${money(q.incomeRequiredAnnual)}/year instead of ` +
-        `${money(input.household.grossAnnualIncomes.reduce((a, b) => a + b, 0))}, or less monthly debt, or a cheaper house.`
+      `Income of ${money(q.incomeToPassAnnual)}/year instead of ${money(grossIncome)}, or less monthly debt, or a cheaper house.`
     );
     if (q.residualIncome && !q.residualIncome.passes) {
       because.push(
@@ -188,7 +200,7 @@ export function recommend(
     return {
       answer: "no",
       headline: orNever(
-        `No, not this house at this price on this income. ${money(q.incomeRequiredAnnual)}/year would do it.`
+        `No, not this house at this price on this income. ${money(q.incomeToPassAnnual)}/year would do it.`
       ),
       because,
       conditions,
@@ -197,19 +209,24 @@ export function recommend(
   }
 
   if (aboveCeilingOnly) {
-    because.push(
-      `Debt-to-income is ${pct(q.backEndDti)} against the ${pct(q.dtiCeiling, 0)} ceiling this page assumes. ` +
-        (input.loanType === "jumbo"
-          ? `Jumbo lenders set their own limits.`
-          : input.loanType === "fha"
-            ? `Automated approval can go higher: lenders quote up to 56.99%, a figure we did not find in HUD's handbook. ` +
-              `It is not a ratio to count on.`
-            : `Fannie Mae's automated underwriting allows up to ${pct(programMax, 0)}, but it is not a ratio to count on.`)
-    );
+    const lenderNote = isVa
+      ? `Residual income passes, but this is well over VA's ${pct(q.dtiCeiling, 0)} guideline. VA sets no hard limit, ` +
+        `and ${pct(programMax, 0)} is this page's own line, not a VA rule. It is not a ratio to count on.`
+      : input.loanType === "jumbo"
+        ? q.backEndDti > programMax
+          ? `That is also over ${pct(programMax, 0)}, a common jumbo lender ceiling. Jumbo lenders set their own limits.`
+          : `Jumbo lenders set their own limits.`
+        : input.loanType === "fha"
+          ? q.backEndDti > programMax
+            ? `That is above ${pct(programMax, 2)}, the highest figure we found lenders quoting for FHA. HUD's handbook ` +
+              `did not give us a hard maximum, and this is not a ratio to count on.`
+            : `Automated approval can go higher: ${pct(programMax, 2)} is the most lenders quote, a figure we did not ` +
+              `find in HUD's handbook. It is not a ratio to count on.`
+          : `Fannie Mae's automated underwriting allows up to ${pct(programMax, 0)}, but it is not a ratio to count on.`;
+    because.push(`Debt-to-income is ${pct(q.backEndDti)} against the ${pct(pageLine, 0)} ceiling this page assumes. ${lenderNote}`);
     conditions.push(
-      `Income of ${money(q.incomeRequiredAnnual)}/year instead of ` +
-        `${money(input.household.grossAnnualIncomes.reduce((a, b) => a + b, 0))}, or less monthly debt, or a cheaper house, ` +
-        `to get under ${pct(q.dtiCeiling, 0)}.`
+      `Income of ${money(q.incomeToPassAnnual)}/year instead of ${money(grossIncome)}, or less monthly debt, or a cheaper house, ` +
+        `to get under ${pct(pageLine, 0)}.`
     );
   } else {
     because.push(
@@ -221,16 +238,35 @@ export function recommend(
     );
   }
   /** The headline when the ratio is over the page's ceiling: it leads, and the verdict never says No. */
-  const aboveCeilingHeadline =
-    `Above the ${pct(q.dtiCeiling, 0)} debt-to-income ceiling this page assumes. ` +
-    (input.loanType === "jumbo" ? `Jumbo lenders set their own limits.` : `Some automated approvals go higher.`);
-  const finish = (answer: Answer, headline: string): Recommendation => ({
-    answer: aboveCeilingOnly ? "conditional" : answer,
-    headline: aboveCeilingOnly ? orNever(aboveCeilingHeadline) : headline,
-    because,
-    conditions,
-    caveats: caveatsFor(input, result),
-  });
+  const overLenderMax = aboveCeilingOnly && !isVa && q.backEndDti > programMax;
+  const aboveCeilingHeadline = isVa
+    ? `VA's residual income test passes, but debt-to-income is ${pct(q.backEndDti)}, above the ${pct(pageLine, 0)} ceiling ` +
+      `this page assumes and well over VA's ${pct(q.dtiCeiling, 0)} guideline. VA sets no hard limit. ` +
+      `${money(q.incomeToPassAnnual)}/year would get under it.`
+    : `Above the ${pct(pageLine, 0)} debt-to-income ceiling this page assumes. ` +
+      (overLenderMax
+        ? input.loanType === "jumbo"
+          ? `It is also over ${pct(programMax, 0)}, a common jumbo lender ceiling, and jumbo lenders set their own limits.`
+          : `It is also above ${pct(programMax, 2)}, the highest figure we found lenders quoting for FHA, and HUD's handbook ` +
+            `did not give us a hard maximum.`
+        : input.loanType === "jumbo"
+          ? `Jumbo lenders set their own limits.`
+          : `Some automated approvals go higher.`) +
+      ` ${money(q.incomeToPassAnnual)}/year would get under it.`;
+  /** A cash answer still decides the badge; a ratio over the line adds its own sentence and the "only tested" line. */
+  const cashWithRatio = (cashHeadline: string) =>
+    aboveCeilingOnly ? `${cashHeadline} ${aboveCeilingHeadline} ${tested}` : cashHeadline;
+  /** Only the answers that were left to the ratio and the window become "Only if". */
+  const finish = (answer: Answer, headline: string): Recommendation => {
+    const cashAnswer = answer === "no" || answer === "not-yet";
+    return {
+      answer: aboveCeilingOnly && !cashAnswer ? "conditional" : answer,
+      headline: aboveCeilingOnly && !cashAnswer ? orNever(`${aboveCeilingHeadline} ${tested}`) : headline,
+      because,
+      conditions,
+      caveats: caveatsFor(input, result),
+    };
+  };
 
   // --- gate 2: is the cash there? ------------------------------------------
   // A dated answer, because "save more" is not advice, it is a timeline.
@@ -260,10 +296,13 @@ export function recommend(
     return finish(
       race.yearsToAfford === null ? "no" : "not-yet",
       orNever(
-        (race.yearsToAfford === null
-          ? `Not this house. Your debt-to-income is within the ceiling, but the deposit is pulling away faster than you save. `
-          : `Not yet, and the gap is ${money(cashShort)}. On your current saving that is about ` +
-            `${race.yearsToAfford} year${race.yearsToAfford === 1 ? "" : "s"} away. `) + assumptionNote(raceInput)
+        cashWithRatio(
+          (race.yearsToAfford === null
+            ? `Not this house. ${aboveCeilingOnly ? "" : `${isVa ? dtiPass : "Your debt-to-income is within the ceiling"}, but `}the deposit is pulling away faster than you save, ` +
+              `and the gap is ${money(cashShort)}. `
+            : `Not yet, and the gap is ${money(cashShort)}. On your current saving that is about ` +
+              `${race.yearsToAfford} year${race.yearsToAfford === 1 ? "" : "s"} away. `) + assumptionNote(raceInput)
+        )
       )
     );
   }
@@ -293,7 +332,7 @@ export function recommend(
     );
     return finish(
       "conditional",
-      `Debt-to-income is within the ceiling and the cash is there, but renting and investing stays ahead for all 30 years. ${DTI_ONLY}`
+      `${dtiPass} and the cash is there, but renting and investing stays ahead for all 30 years. ${tested}`
     );
   }
 
@@ -311,7 +350,7 @@ export function recommend(
       return finish(
         "conditional",
         `Only if you sell on time. Owning is ahead between year ${start} and year ${end - 1}, but you plan to stay ` +
-          `${holdYears}, by which point renting is ahead again. ${DTI_ONLY}`
+          `${holdYears}, by which point renting is ahead again. ${tested}`
       );
     }
     // Too short to reach the window.
@@ -328,7 +367,7 @@ export function recommend(
     }
     return finish(
       "conditional",
-      `Yes, if you stay longer. Owning does not pull ahead until year ${start}, past the ${holdYears} you expect. ${DTI_ONLY}`
+      `Yes, if you stay longer. Owning does not pull ahead until year ${start}, past the ${holdYears} you expect. ${tested}`
     );
   }
 
@@ -341,8 +380,8 @@ export function recommend(
     conditions.push(`Selling by year ${end - 1}. Past that, renting pulls back ahead.`);
     return finish(
       "yes",
-      `Yes, if you sell on time. Debt-to-income is within the ceiling, the cash is there, and owning is ahead at ` +
-        `year ${holdYears}, but its lead over renting ends after year ${end - 1}. ${DTI_ONLY}`
+      `Yes, if you sell on time. ${dtiPass}, the cash is there, and owning is ahead at ` +
+        `year ${holdYears}, but its lead over renting ends after year ${end - 1}. ${tested}`
     );
   }
 
@@ -352,8 +391,8 @@ export function recommend(
 
   return finish(
     "yes",
-    `Yes. Debt-to-income is within the ceiling, the cash is there, and owning is ahead of renting at year ` +
-      `${holdYears} and stays there. ${DTI_ONLY}`
+    `Yes. ${dtiPass}, the cash is there, and owning is ahead of renting at year ` +
+      `${holdYears} and stays there. ${tested}`
   );
 }
 
@@ -392,13 +431,6 @@ function fhaProgramStop(input: ScenarioInput, result: ScenarioResult): { reason:
     };
   }
   return null;
-}
-
-/** The most a ratio can be, attributed no further than its source goes. */
-function maximumFor(loanType: ScenarioInput["loanType"]): string {
-  if (loanType === "fha") return "the most for FHA: lenders quote up to 56.99%, a figure we did not find in HUD's handbook";
-  if (loanType === "jumbo") return "the 43% that is a common jumbo lender ceiling";
-  return "the 50% Fannie Mae's automated underwriting allows";
 }
 
 /**

@@ -453,18 +453,55 @@ function computeCashToClose(input: ScenarioInput, loan: LoanFacts, lines: LineIt
  * Used only for the VA residual income test, which requires an after-tax figure.
  * A real underwriter uses your actual withholding; this is a planning estimate.
  */
+const WITHHOLDING_BRACKETS: ReadonlyArray<{ from: number; to: number; rate: number }> = [
+  { from: 0, to: 60_000, rate: 0.18 },
+  { from: 60_000, to: 100_000, rate: 0.22 },
+  { from: 100_000, to: 150_000, rate: 0.25 },
+  { from: 150_000, to: 250_000, rate: 0.29 },
+  { from: 250_000, to: 400_000, rate: 0.33 },
+  { from: 400_000, to: Infinity, rate: 0.37 },
+];
+
 function estimateTaxWithholdingRate(grossAnnualIncome: number): number {
-  const brackets: ReadonlyArray<[number, number]> = [
-    [60_000, 0.18],
-    [100_000, 0.22],
-    [150_000, 0.25],
-    [250_000, 0.29],
-    [400_000, 0.33],
-  ];
-  for (const [ceiling, rate] of brackets) {
-    if (grossAnnualIncome < ceiling) return rate;
+  for (const b of WITHHOLDING_BRACKETS) {
+    if (grossAnnualIncome < b.to) return b.rate;
   }
   return 0.37;
+}
+
+/**
+ * The lowest gross annual income from which VA's residual test passes at that
+ * income AND at every higher one.
+ *
+ * The withholding estimate is a step function, so net pay drops when income
+ * crosses a bracket edge. The test can pass at $142,750 (25% withheld) and fail
+ * at $150,000 (29% withheld). Solving each bracket on its own, as this used to,
+ * named the $142,750 as the income that would do it, to someone already
+ * earning $150,000 who fails. A threshold only counts if everything above it
+ * passes too, so a bracket's solution is used only when the bracket above it
+ * passes from its first dollar.
+ */
+/**
+ * The smallest whole-dollar income at or above `from` that passes `passes`.
+ * The page prints incomes rounded to dollars, so the figure it names has to
+ * pass when a reader types exactly that figure back in.
+ */
+function wholeDollarsThatPass(from: number, passes: (annual: number) => boolean): number {
+  if (!Number.isFinite(from)) return from;
+  let annual = Math.ceil(from);
+  for (let i = 0; i < 5_000 && !passes(annual); i++) annual += 1;
+  return annual;
+}
+
+function vaResidualIncomeThreshold(netNeededMonthly: number): number {
+  let threshold = Infinity;
+  for (let i = WITHHOLDING_BRACKETS.length - 1; i >= 0; i--) {
+    const b = WITHHOLDING_BRACKETS[i]!;
+    const passesFrom = Math.max(b.from, (netNeededMonthly * 12) / (1 - b.rate));
+    if (passesFrom >= b.to) continue;
+    if (threshold === Infinity || threshold === b.to) threshold = passesFrom;
+  }
+  return threshold;
 }
 
 function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPayment: number): Qualification {
@@ -525,6 +562,10 @@ function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPaym
     passesDti: backEndDti <= dtiCeiling,
     dtiIsGuideline: false,
     incomeRequiredAnnual,
+    incomeToPassAnnual: wholeDollarsThatPass(
+      incomeRequiredAnnual,
+      (annual) => totalObligations / (annual / 12) <= dtiCeiling
+    ),
     notes,
   };
 
@@ -557,11 +598,18 @@ function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPaym
     // residual income clearing, so that IS a wall. Between the guideline and
     // that ceiling, residual income decides.
     qualification.passesDti = passes && backEndDti <= ceilingInfo.max;
-    qualification.incomeRequiredAnnual = vaIncomeRequired(
-      required,
-      housingPayment,
-      input.household.monthlyDebts,
-      utilityAllowance
+    qualification.incomeRequiredAnnual = vaResidualIncomeThreshold(
+      required + housingPayment + input.household.monthlyDebts + utilityAllowance
+    );
+    // The income to NAME: the higher of the residual figure and the income that
+    // brings the ratio to the page's own 60% line, in whole dollars, and checked
+    // against the same forward test it will be entered into.
+    const passesAt = (annual: number) =>
+      annual / 12 - (annual / 12) * estimateTaxWithholdingRate(annual) - housingPayment - input.household.monthlyDebts - utilityAllowance >=
+        required && totalObligations / (annual / 12) <= ceilingInfo.max;
+    qualification.incomeToPassAnnual = wholeDollarsThatPass(
+      Math.max(qualification.incomeRequiredAnnual, (totalObligations / ceilingInfo.max) * 12),
+      passesAt
     );
 
     notes.push(
@@ -574,27 +622,6 @@ function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPaym
   return qualification;
 }
 
-/**
- * Gross annual income that clears VA's residual requirement.
- *
- * Solved rather than closed-form because the withholding estimate is bracketed
- * on gross income, so the answer feeds its own input. Three passes converge to
- * well under a dollar.
- */
-function vaIncomeRequired(
-  residualRequired: number,
-  housingPayment: number,
-  monthlyDebts: number,
-  utilityAllowance: number
-): number {
-  const netNeeded = residualRequired + housingPayment + monthlyDebts + utilityAllowance;
-  let annual = netNeeded * 12;
-  for (let i = 0; i < 5; i++) {
-    const rate = estimateTaxWithholdingRate(annual);
-    annual = (netNeeded / (1 - rate)) * 12;
-  }
-  return annual;
-}
 
 // ---------------------------------------------------------------------------
 // Warnings
