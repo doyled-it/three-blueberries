@@ -21,6 +21,7 @@ import {
   rentCapRegionFor,
 } from "../lib/rent-vs-buy.ts";
 import { ownerTaxRelief } from "../lib/data/income-tax.ts";
+import { chartMonthLabel, chartYearOfLabel } from "../lib/rent-vs-buy.ts";
 import { CA_COUNTIES } from "../lib/data/ca-loan-limits.ts";
 
 /** A $1.2M North Park house against $2,750 rent: a 36x price-to-rent ratio. */
@@ -433,7 +434,8 @@ test("a lever the owner has ruled out is not offered as a path to yes", () => {
 test("ruling out the last reachable lever changes the verdict, not just a label", () => {
   const counted = decide({ ...DECIDE_BASE, price: 1_200_000, holdYears: 10 });
   const excluded = decide({ ...DECIDE_BASE, price: 1_200_000, holdYears: 10, excludeRentalIncome: true });
-  assert.match(counted.verdict, /not hopeless/i);
+  // Owning never leads at this price, so the lever is not offered as a hopeful one.
+  assert.match(counted.verdict, /No single ordinary change does it/);
   assert.match(excluded.verdict, /nothing here is close|keep renting/i);
 });
 
@@ -725,4 +727,28 @@ test("REGRESSION: the page opens on a named set, not an unsourced hybrid", () =>
     match,
     `the shipped defaults (${opening.homeAppreciation}/${opening.investmentReturn}/${opening.rentGrowth}) match no named set`
   );
+});
+
+test("when owning never leads the verdict never says it is not hopeless", () => {
+  const verdicts: string[] = [];
+  for (let price = 600_000; price <= 3_000_000; price += 100_000) {
+    const d = decide({ ...DECIDE_BASE, price, holdYears: 10 });
+    if (d.buyWindow.start === null) {
+      assert.ok(!/not hopeless/i.test(d.verdict), `${price}: ${d.verdict}`);
+      verdicts.push(d.verdict);
+    }
+  }
+  assert.ok(verdicts.length > 0, "the sweep should reach a house owning never beats renting on");
+  assert.ok(verdicts.some((v) => /No single ordinary change does it/.test(v)) || verdicts.every((v) => /Nothing here is close/.test(v)));
+});
+
+test("the rent-versus-buy caveat names both interest limits", () => {
+  assert.match(RENT_VS_BUY_CAVEAT, /\$750,000 federal/);
+  assert.match(RENT_VS_BUY_CAVEAT, /\$1,000,000 California/);
+});
+
+test("net worth chart labels come from the scenario date, not a fixed year", () => {
+  assert.equal(chartMonthLabel("2026-12-31", 3), "2029-01");
+  assert.equal(chartMonthLabel("2027-01-01", 3), "2030-01");
+  assert.equal(chartYearOfLabel("2030-01", "2027-01-01"), 3);
 });

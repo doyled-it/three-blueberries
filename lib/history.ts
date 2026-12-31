@@ -252,6 +252,14 @@ export interface WaitScenarioInput {
   rateAtBottom: number;
 }
 
+/** 123 months as "10 years 3 months". */
+export function yearsAndMonths(totalMonths: number): string {
+  const y = Math.floor(totalMonths / 12);
+  const m = Math.round(totalMonths - y * 12);
+  const part = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  return [y > 0 ? part(y, "year") : "", m > 0 || y === 0 ? part(m, "month") : ""].filter(Boolean).join(" ");
+}
+
 /** What the waiting comparison totals up after the purchase, in months. */
 export const WAIT_MONTHS_AFTER_PURCHASE = 60;
 
@@ -266,6 +274,10 @@ interface WaitPurchase {
   monthlyOwnershipCost: number;
   /** First-year property tax. */
   propertyTax: number;
+  /** Mortgage insurance in the first year, per month. Zero when there is none. */
+  mortgageInsuranceMonthly: number;
+  /** HOA dues per month, as entered. */
+  hoaMonthly: number;
 }
 
 export interface WaitScenarioResult {
@@ -335,6 +347,8 @@ function runPurchase(
       monthlyPayment: pi + input.monthlyCarryingCosts + mi / 12,
       monthlyOwnershipCost: (f.interestPaid + f.carryingAndMaintenance + mi - f.taxRelief) / 12,
       propertyTax: input.tax?.propertyTax ?? 0,
+      mortgageInsuranceMonthly: mi / 12,
+      hoaMonthly: scenario.hoaMonthly,
     },
   };
 }
@@ -410,7 +424,7 @@ export function evaluateWaiting(
   const side = (n: number) => `${money(Math.abs(n))} ${n >= 0 ? "ahead of" : "behind"}`;
   const verdict =
     `If prices fall ${crashDepthPercent}% over ${T} months and rates reach ${(rateAtBottom * 100).toFixed(2)}%, ` +
-    `waiting leaves you ${side(positionAtHorizon)} buying now ${(horizon / 12).toFixed(0)} years from today, ` +
+    `waiting leaves you ${side(positionAtHorizon)} buying now ${yearsAndMonths(horizon)} from today, ` +
     `counting ${(market.investmentReturn * 100).toFixed(1)}% a year on money not spent; ` +
     `if prices do not fall and keep rising ${(market.homeAppreciation * 100).toFixed(1)}% a year at today's rate, ` +
     `it leaves you ${side(levelAtHorizon)} buying now. ` +

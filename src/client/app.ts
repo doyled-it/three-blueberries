@@ -22,6 +22,7 @@ import {
   crashPresets,
   currentStatus,
   evaluateWaiting,
+  yearsAndMonths,
   waitingPath,
   findDrawdowns,
   historicalContext,
@@ -56,6 +57,8 @@ import {
   RENT_VS_BUY_CAVEAT,
   breakevenByPrice,
   buyMinusRentAt,
+  chartMonthLabel,
+  chartYearOfLabel,
   buyZone,
   compareRentVsBuy,
   decide,
@@ -68,7 +71,7 @@ import {
 } from "../../lib/rent-vs-buy.ts";
 import { bridgeScenario } from "../../lib/scenario-bridge.ts";
 import { longDate, recordPeriod, type LatestRate } from "../../lib/latest-rate.ts";
-import { CALIFORNIA_SCHEDULE_YEAR } from "../../lib/data/income-tax.ts";
+import { CALIFORNIA_ITEMISED_LIMIT_YEAR, CALIFORNIA_SCHEDULE_YEAR } from "../../lib/data/income-tax.ts";
 import { recommend, raceInputFor, assumptionNote } from "../../lib/recommendation.ts";
 import {
   attachChartHover,
@@ -854,7 +857,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
         ${money(f.carryingAndMaintenance)} tax, insurance and upkeep${f.mortgageInsurance > 0 ? `, ${money(f.mortgageInsurance)} mortgage insurance` : ""},
         less ${money(f.taxRelief)} of tax relief (${Math.round(r.firstYear.taxReliefShareOfInterest * 100)}% of the first year's interest;
         ${bridge.itemised.tax?.status === "marriedFilingJointly" ? "married filing jointly" : "filing single"},
-        ${bridge.itemised.tax?.year} federal and ${CALIFORNIA_SCHEDULE_YEAR} California tables, tax with the house minus tax without it).
+        ${bridge.itemised.tax?.year} federal and ${CALIFORNIA_SCHEDULE_YEAR} California tables, with California's itemised limit at its ${CALIFORNIA_ITEMISED_LIMIT_YEAR} thresholds; tax with the house minus tax without it).
         None of it is equity.
       </span>
     </div>
@@ -875,13 +878,13 @@ function renderRentVsBuy(input: ScenarioInput): void {
         key: "buy",
         label: "Net worth if you buy",
         color: SERIES_PRICE,
-        points: r.years.map((y) => ({ month: `${2026 + y.year}-01`, value: y.buyNetWorth })),
+        points: r.years.map((y) => ({ month: chartMonthLabel(input.asOf, y.year), value: y.buyNetWorth })),
       },
       {
         key: "rent",
         label: "Net worth if you rent and invest the difference",
         color: SERIES_PAYMENT,
-        points: r.years.map((y) => ({ month: `${2026 + y.year}-01`, value: y.rentNetWorth })),
+        points: r.years.map((y) => ({ month: chartMonthLabel(input.asOf, y.year), value: y.rentNetWorth })),
       },
     ],
     format: (n) => (Math.abs(n) >= 1_000_000 ? `$${(n / 1_000_000).toFixed(1)}M` : `$${Math.round(n / 1000)}k`),
@@ -891,10 +894,10 @@ function renderRentVsBuy(input: ScenarioInput): void {
     // the lead back at year 14.
     markers: [
       ...(r.buyWindow.start
-        ? [{ seriesKey: "buy", month: `${2026 + r.buyWindow.start}-01`, label: `buying pulls ahead, year ${r.buyWindow.start}` }]
+        ? [{ seriesKey: "buy", month: chartMonthLabel(input.asOf, r.buyWindow.start), label: `buying pulls ahead, year ${r.buyWindow.start}` }]
         : []),
       ...(r.buyWindow.end
-        ? [{ seriesKey: "rent", month: `${2026 + r.buyWindow.end}-01`, label: `renting back ahead, year ${r.buyWindow.end}` }]
+        ? [{ seriesKey: "rent", month: chartMonthLabel(input.asOf, r.buyWindow.end), label: `renting back ahead, year ${r.buyWindow.end}` }]
         : []),
     ],
     description: "Net worth over 30 years if you buy, against renting and investing the difference.",
@@ -909,17 +912,17 @@ function renderRentVsBuy(input: ScenarioInput): void {
           key: "buy",
           label: "Buy",
           color: SERIES_PRICE,
-          points: r.years.map((y) => ({ month: `${2026 + y.year}-01`, value: y.buyNetWorth })),
+          points: r.years.map((y) => ({ month: chartMonthLabel(input.asOf, y.year), value: y.buyNetWorth })),
         },
         {
           key: "rent",
           label: "Rent and invest",
           color: SERIES_PAYMENT,
-          points: r.years.map((y) => ({ month: `${2026 + y.year}-01`, value: y.rentNetWorth })),
+          points: r.years.map((y) => ({ month: chartMonthLabel(input.asOf, y.year), value: y.rentNetWorth })),
         },
       ],
       money,
-      (m) => `Year ${Number(m.split("-")[0]) - 2026}`
+      (m) => `Year ${chartYearOfLabel(m, input.asOf)}`
     );
   }
 
@@ -1013,7 +1016,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
     series: [
       {
         key: "hold",
-        label: "Years you must stay before owning wins",
+        label: "Years to stay before owning leads, if it does",
         color: SERIES_PRICE,
         points: curve.map((c, i) => ({ month: String(i), value: c.breakevenYear ?? CAP_YEARS })),
       },
@@ -1026,7 +1029,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
     ],
     format: (n) => (n >= CAP_YEARS ? "never" : `${Math.round(n)}y`),
     xTicks: curve.map((c, i) => ({ index: i, label: `$${Math.round(c.value / 1000)}k` })).filter((_, i) => i % 5 === 0),
-    description: "Years you must own before buying beats renting, by purchase price.",
+    description: "Years you must own before buying leads renting, if it does, by purchase price. Prices where it never does show as never.",
     height: 210,
   });
 
@@ -1674,14 +1677,14 @@ function renderWaiting(input: ScenarioInput): void {
 
   const ahead = r.positionAtHorizon >= 0;
   const aheadLevel = r.ifPricesKeepRising.positionAtHorizon >= 0;
-  const years = Math.round(r.horizonMonths / 12);
+  const span = yearsAndMonths(r.horizonMonths);
   const signed = (n: number) => `${n >= 0 ? "+" : "-"}${money(Math.abs(n))}`;
 
   $("waiting").innerHTML = `
     <div class="stat">
       <span class="stat__label">Owning costs today</span>
       <span class="stat__value">${money(r.buyNow.monthlyOwnershipCost)}<span class="stat__unit">/mo</span></span>
-      <span class="stat__note">${money(r.buyNow.price)} at ${pct(input.interestRate)}: interest, property tax, insurance and upkeep, less tax relief. Principal is not a cost. The payment is ${money(r.buyNow.monthlyPayment)}/mo.</span>
+      <span class="stat__note">${money(r.buyNow.price)} at ${pct(input.interestRate)}: interest, ${r.buyNow.mortgageInsuranceMonthly > 0 ? "mortgage insurance, " : ""}property tax, insurance${r.buyNow.hoaMonthly > 0 ? ", HOA" : ""} and upkeep, less tax relief. Principal is not a cost. The payment is ${money(r.buyNow.monthlyPayment)}/mo.</span>
     </div>
     <div class="stat">
       <span class="stat__label">Owning costs at the bottom</span>
@@ -1696,17 +1699,17 @@ function renderWaiting(input: ScenarioInput): void {
     <div class="stat">
       <span class="stat__label">Prop 13, permanently</span>
       <span class="stat__value">${money(r.propTaxSavingAnnual)}<span class="stat__unit">/year</span></span>
-      <span class="stat__note">A lower purchase price locks a lower assessed value for as long as you own it.</span>
+      <span class="stat__note">A lower purchase price locks a lower assessed value for as long as you own it. The saving exists only if the fall happens: if prices do not fall you pay on today's price.</span>
     </div>
     <div class="stat ${ahead ? "stat--pass" : "stat--fail"}">
       <span class="stat__label">If the fall happens as you set it</span>
       <span class="stat__value">${signed(r.positionAtHorizon)}</span>
-      <span class="stat__note">Waiting against buying now, ${years} years from today. It holds only if prices fall ${depth}% over ${months} months and rates reach ${pct(rateAtBottom)}. Money either path does not spend earns ${pct(Number($<HTMLInputElement>("investReturn").value) / 1000, 1)} a year, as in rent-vs-buy.</span>
+      <span class="stat__note">Waiting against buying now, ${span} from today. It holds only if prices fall ${depth}% over ${months} months and rates reach ${pct(rateAtBottom)}. Money either path does not spend earns ${pct(Number($<HTMLInputElement>("investReturn").value) / 1000, 1)} a year, as in rent-vs-buy.</span>
     </div>
     <div class="stat ${aheadLevel ? "stat--pass" : "stat--fail"}">
       <span class="stat__label">If prices do not fall</span>
       <span class="stat__value">${signed(r.ifPricesKeepRising.positionAtHorizon)}</span>
-      <span class="stat__note">Waiting against buying now, ${years} years from today, with prices rising ${pct(r.ifPricesKeepRising.appreciation, 1)} a year (the rent-vs-buy assumption) and rates where they are.</span>
+      <span class="stat__note">Waiting against buying now, ${span} from today, with prices rising ${pct(r.ifPricesKeepRising.appreciation, 1)} a year (the rent-vs-buy assumption) and rates where they are.</span>
     </div>`;
 
   // Same result object as the cards, so the chart cannot disagree with them.
@@ -1724,7 +1727,7 @@ function renderWaiting(input: ScenarioInput): void {
     description:
       `Dollars waiting is ahead of buying now, month by month, if prices fall ${depth}% over ${months} months. ` +
       `It rises as the house you did not buy loses value, steps down by the second closing costs when you buy, ` +
-      `and ends ${money(Math.abs(r.positionAtHorizon))} ${ahead ? "ahead" : "behind"} after ${years} years.`,
+      `and ends ${money(Math.abs(r.positionAtHorizon))} ${ahead ? "ahead" : "behind"} after ${span}.`,
     height: 200,
   });
 
@@ -1738,6 +1741,7 @@ function renderWaiting(input: ScenarioInput): void {
     );
   }
 
+  $("waitingChartTitle").textContent = `If prices fall ${depth}% over ${months} months`;
   $("waitingVerdict").textContent = r.verdict;
   $("waitingVerdict").className = `verdict ${ahead && aheadLevel ? "verdict--yes" : "verdict--no"}`;
 }

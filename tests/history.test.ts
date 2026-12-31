@@ -7,6 +7,7 @@ import {
   currentStatus,
   defaultCrashPreset,
   evaluateWaiting,
+  yearsAndMonths,
   waitingPath,
   findDrawdowns,
   historicalContext,
@@ -552,4 +553,30 @@ test("waiting: with no fall, both purchases keep appreciating, as before", () =>
   // The page differs from the script by about 8,600 here: it prices the later buyer's insurance from the
   // risen price and steps upkeep up each year. Both are defensible when prices rise, so this only guards the scale.
   assert.ok(Math.abs(r.ifPricesKeepRising.positionAtHorizon - -59_770) < 10_000, `${r.ifPricesKeepRising.positionAtHorizon}`);
+});
+
+// --- Waiting horizon and cost note ------------------------------------------
+
+test("the waiting horizon prints as years and months", () => {
+  assert.equal(yearsAndMonths(123), "10 years 3 months");
+  assert.equal(yearsAndMonths(132), "11 years");
+  assert.equal(yearsAndMonths(72), "6 years");
+  assert.equal(yearsAndMonths(13), "1 year 1 month");
+  assert.equal(yearsAndMonths(11), "11 months");
+  const r = waiting(12, 63, 0.0735);
+  assert.equal(r.horizonMonths, 123);
+  assert.match(r.verdict, /buying now 10 years 3 months from today/);
+});
+
+test("the waiting purchase reports the monthly mortgage insurance and HOA it charges", () => {
+  const withBoth = evaluateWaiting(
+    { ...waitScenario, downPayment: { kind: "percent", value: 0.05 }, hoaMonthly: 400 },
+    waitMarket,
+    { crashDepthPercent: 25, monthsToBottom: 36, rateAtBottom: 0.06 }
+  );
+  assert.ok(withBoth.buyNow.mortgageInsuranceMonthly > 0);
+  assert.equal(withBoth.buyNow.hoaMonthly, 400);
+  const neither = waiting(25, 36, 0.06);
+  assert.equal(neither.buyNow.mortgageInsuranceMonthly, 0);
+  assert.equal(neither.buyNow.hoaMonthly, 0);
 });

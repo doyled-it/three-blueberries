@@ -544,6 +544,16 @@ export interface BreakevenPoint {
  * $500k house the property tax of a $1.2M one, which makes every price look
  * equally bad and hides the actual crossover.
  */
+/** The chart axis label for the end of year `year` of a purchase made on `asOf` (YYYY-MM-DD). */
+export function chartMonthLabel(asOf: string, year: number): string {
+  return `${Number(asOf.slice(0, 4)) + year}-01`;
+}
+
+/** The year of the purchase a chart axis label stands for. */
+export function chartYearOfLabel(label: string, asOf: string): number {
+  return Number(label.split("-")[0]) - Number(asOf.slice(0, 4));
+}
+
 /** The property tax that relief is worked from: what the cost breakdown charges. */
 export function relievedPropertyTax(price: number, costs: ScalingCosts): number {
   return Math.max(price * costs.carryingRate - (costs.propertyTaxExemptionAnnual ?? 0), 0);
@@ -967,6 +977,10 @@ export function decide(args: {
     verdict =
       `Nothing here is close. At ${priceToRent.toFixed(1)}x price to rent, no single change of a plausible size makes ` +
       `this house beat renting over ${holdYears} years. That is not a reason to feel bad, it is a reason to keep renting and keep investing.`;
+  } else if (window.start === null) {
+    verdict =
+      `No single ordinary change does it. The levers below show how far each one would have to move, and over ` +
+      `thirty years renting and investing still stays ahead on these assumptions.`;
   } else {
     verdict =
       `Not yet, but it is not hopeless. Some of the levers below are reachable; the rest would have to move ` +
@@ -1200,7 +1214,7 @@ export const RENT_VS_BUY_DEFAULTS = DEFAULTS;
 
 export const RENT_VS_BUY_CAVEAT =
   "The softest number on the page: nudge appreciation, investment return or rent growth and the answer moves by " +
-  "years, so read the sliders, not the verdict. It credits the mortgage interest deduction on the first $750,000 of " +
-  "debt, grows tax, insurance and HOA at 2% a year, " +
+  "years, so read the sliders, not the verdict. It credits the mortgage interest deduction up to each limit on debt " +
+  "($750,000 federal, $1,000,000 California), grows tax, insurance and HOA at 2% a year, " +
   "which is probably low for California insurance, and grows upkeep with the home's value. And it cannot price security of tenure, which is " +
   "the thing renting never buys you.";
