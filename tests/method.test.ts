@@ -166,10 +166,10 @@ test("E: 2027 standard deduction and SALT cap", () => {
 test("E: a purchase dated 2027 uses the 2027 figures", () => {
   const at = (asOf: string) => {
     const i = input({ asOf });
-    return bridgeScenario(i, evaluateScenario(i), MARKET).base.standardDeduction;
+    return bridgeScenario(i, evaluateScenario(i), MARKET).base.tax?.year;
   };
-  assert.equal(at("2026-12-31"), 16_100);
-  assert.equal(at("2027-01-01"), 16_600);
+  assert.equal(at("2026-12-31"), 2026);
+  assert.equal(at("2027-01-01"), 2027);
 });
 
 // --- F: the rent drag on saving is monthly rent against monthly saving -------

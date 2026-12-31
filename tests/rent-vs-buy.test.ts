@@ -4,7 +4,6 @@ import fs from "node:fs";
 
 import {
   ASSUMPTION_SETS,
-  DEFAULT_MARGINAL_TAX_RATE,
   RENT_VS_BUY_CAVEAT,
   breakevenByPrice,
   buyZone,
@@ -21,6 +20,7 @@ import {
   RENT_CAP_REGIONS,
   rentCapRegionFor,
 } from "../lib/rent-vs-buy.ts";
+import { ownerTaxRelief } from "../lib/data/income-tax.ts";
 import { CA_COUNTIES } from "../lib/data/ca-loan-limits.ts";
 
 /** A $1.2M North Park house against $2,750 rent: a 36x price-to-rent ratio. */
@@ -527,51 +527,40 @@ test("the answer is stable once the periods are matched, which is the real findi
 
 // --- the mortgage interest deduction ---------------------------------------
 
+/** A single earner at $300,000, on the 2026 schedules, with the property tax of a $1.2M house. */
+const TAX = { grossIncome: 300_000, status: "single" as const, year: 2026 as const, propertyTax: 13_800 };
+
 test("the deduction is modelled and materially favours owning", () => {
-  const without = scenario({ marginalTaxRate: 0 });
-  const withIt = scenario({ marginalTaxRate: DEFAULT_MARGINAL_TAX_RATE });
+  const without = scenario();
+  const withIt = scenario({ tax: TAX });
   assert.ok(withIt.firstYear.burned < without.firstYear.burned, "relief must reduce money that buys nothing");
   const relief = without.firstYear.burned - withIt.firstYear.burned;
   assert.ok(relief > 10_000, `year-one relief on a large loan should be five figures, got ${relief}`);
 });
 
-test("only interest on the first $750,000 of debt is deductible", () => {
-  // With realistic SALT the standard deduction is already cleared, so the
-  // interest is fully marginal and the debt limit is the only thing biting.
-  const other = { marginalTaxRate: DEFAULT_MARGINAL_TAX_RATE, otherItemizedDeductions: 25_000 };
-  const reliefShare = (loan: number) => {
-    const gross = scenario({ loanAmount: loan, marginalTaxRate: 0 });
-    const net = scenario({ loanAmount: loan, ...other });
-    return (gross.firstYear.burned - net.firstYear.burned) / gross.firstYear.interestPaid;
+test("year-one relief is the tax with the house minus the tax without it", () => {
+  const r = scenario({ tax: TAX });
+  const i = r.firstYear.interestPaid;
+  const expected = ownerTaxRelief({ ...TAX, loanAmount: 960_000, mortgageInterest: i }).total;
+  assert.ok(Math.abs(r.firstYear.taxRelief - expected) < 1, `${r.firstYear.taxRelief} against ${expected}`);
+  assert.ok(Math.abs(r.firstYear.taxReliefShareOfInterest - expected / i) < 1e-9);
+});
+
+test("only interest on the first $750,000 of debt is deductible federally", () => {
+  const share = (loan: number) => {
+    const r = scenario({ loanAmount: loan, tax: TAX });
+    return r.firstYear.taxRelief / r.firstYear.interestPaid;
   };
-  assert.ok(reliefShare(700_000) > reliefShare(1_400_000), "the $750k cap must bite on the larger loan");
-  assert.ok(Math.abs(reliefShare(700_000) - DEFAULT_MARGINAL_TAX_RATE) < 0.02);
+  assert.ok(share(700_000) > share(1_400_000), "the debt limit must bite on the larger loan");
 });
 
 test("REGRESSION: the deduction only counts above the standard deduction", () => {
-  // Granting full marginal relief on every interest dollar overstated the
-  // subsidy for anyone whose deductions do not clear the threshold.
-  const noOther = scenario({ loanAmount: 200_000, marginalTaxRate: DEFAULT_MARGINAL_TAX_RATE });
-  const withSalt = scenario({
-    loanAmount: 200_000,
-    marginalTaxRate: DEFAULT_MARGINAL_TAX_RATE,
-    otherItemizedDeductions: 25_000,
-  });
-  assert.ok(
-    withSalt.firstYear.taxRelief > noOther.firstYear.taxRelief,
-    "a household that already itemises gets more from the same interest"
-  );
-
-  // A small loan with no other deductions should get little or nothing.
-  const tiny = scenario({ loanAmount: 100_000, marginalTaxRate: DEFAULT_MARGINAL_TAX_RATE });
-  assert.ok(tiny.firstYear.taxRelief < 1_000, `expected almost no relief, got ${tiny.firstYear.taxRelief}`);
+  const tiny = scenario({ loanAmount: 100_000, tax: { ...TAX, grossIncome: 100_000, propertyTax: 0 } });
+  assert.ok(tiny.firstYear.taxRelief < 500, `expected almost no relief, got ${tiny.firstYear.taxRelief}`);
 });
 
 test("REGRESSION: tax relief is reported separately, not netted into the carrying bucket", () => {
-  // It used to be subtracted from a figure the UI labelled "tax, insurance and
-  // upkeep", which made that line disagree with the itemised payment panel by
-  // an order of magnitude.
-  const r = scenario({ marginalTaxRate: DEFAULT_MARGINAL_TAX_RATE, otherItemizedDeductions: 25_000 });
+  const r = scenario({ tax: TAX });
   assert.ok(r.firstYear.taxRelief > 0, "relief must be reported");
   const gross = (r.firstYear.carryingAndMaintenance / 12) * 12;
   assert.ok(gross > 20_000, "the carrying bucket must be gross of relief");
@@ -589,8 +578,7 @@ test("REGRESSION: year one burned agrees with the cumulative series it sits besi
   // years[0].buyMoneyBurned charged both, so one result object reported two
   // different year-one figures and the panel showed whichever it happened to read.
   const r = scenario({
-    marginalTaxRate: DEFAULT_MARGINAL_TAX_RATE,
-    otherItemizedDeductions: 25_000,
+    tax: TAX,
     monthlyMortgageInsurance: 420,
     mortgageInsuranceEndsMonth: null,
   });
@@ -603,15 +591,15 @@ test("REGRESSION: year one burned agrees with the cumulative series it sits besi
 
 test("REGRESSION: the deduction moves the buy ceiling by hundreds of thousands", () => {
   // Leaving it out was not a rounding error, it changed the recommendation.
-  const base = { ...SWEEP, marginalTaxRate: 0 };
-  const withTax = { ...SWEEP, marginalTaxRate: DEFAULT_MARGINAL_TAX_RATE };
+  const base = { ...SWEEP };
+  const withTax = { ...SWEEP, tax: { ...TAX, propertyTax: 0 } };
   const without = maxPriceForHoldPeriod(base, COSTS, 10, 0.2)!;
   const withIt = maxPriceForHoldPeriod(withTax, COSTS, 10, 0.2)!;
   assert.ok(withIt > without + 150_000, `expected a large shift, got ${without} to ${withIt}`);
 });
 
 test("the relief shrinks over the life of the loan as interest does", () => {
-  const r = scenario({ marginalTaxRate: DEFAULT_MARGINAL_TAX_RATE });
+  const r = scenario({ tax: TAX });
   // Owning cost rises over time partly because the deduction fades.
   const early = r.years[1]!.monthlyOwnCost;
   const late = r.years[24]!.monthlyOwnCost;
@@ -663,12 +651,10 @@ test("REGRESSION: mortgage insurance terminates and does not escalate", () => {
   const forever = scenario({
     monthlyMortgageInsurance: 400,
     mortgageInsuranceEndsMonth: null,
-    marginalTaxRate: 0,
   });
   const ends = scenario({
     monthlyMortgageInsurance: 400,
     mortgageInsuranceEndsMonth: 111,
-    marginalTaxRate: 0,
   });
   // buyNetWorth is value minus balance, so mortgage insurance cannot touch it.
   // It shows up in the GAP, because it changes what the renter has left to invest.

@@ -20,7 +20,6 @@
  * the calculation flips.
  */
 
-import { DEFAULT_MARGINAL_TAX_RATE } from "./rent-vs-buy.ts";
 
 // ---------------------------------------------------------------------------
 // What it costs to raise the cash
@@ -253,7 +252,8 @@ export function compareDownPayments(args: {
   price: number;
   interestRate: number;
   investmentReturn: number;
-  marginalTaxRate?: number;
+  /** The rate the interest deduction is worth at the margin. There is no default: pass the household's own. */
+  marginalTaxRate: number;
   /** Percentages to compare, as decimals. */
   options?: number[];
   /** Minimum the lender will accept, as a decimal. VA is 0. */
@@ -265,7 +265,7 @@ export function compareDownPayments(args: {
     price,
     interestRate,
     investmentReturn,
-    marginalTaxRate = DEFAULT_MARGINAL_TAX_RATE,
+    marginalTaxRate,
     options = [0, 0.05, 0.1, 0.2, 0.35, 0.5, 1],
     minimumPercent = 0,
     pmiThreshold = 0.2,
@@ -316,7 +316,7 @@ export function compareDownPayments(args: {
  * This single number decides the deposit question. If it is below what you expect
  * from the market, borrow more and invest the difference. If it is above, pay down.
  */
-export function effectiveMortgageRate(interestRate: number, marginalTaxRate = DEFAULT_MARGINAL_TAX_RATE): number {
+export function effectiveMortgageRate(interestRate: number, marginalTaxRate: number): number {
   return interestRate * (1 - marginalTaxRate);
 }
 

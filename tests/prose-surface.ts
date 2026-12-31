@@ -156,17 +156,11 @@ export function proseFor(county: CaCounty, options: SurfaceOptions = {}): ProseI
   const status = currentStatus(36, county);
   push("currentStatus.periodLabel", status.periodLabel);
 
-  const waiting = evaluateWaiting({
-    priceNow: input.purchasePrice,
-    rateNow: input.interestRate,
-    downPercent: 0.2,
-    crashDepthPercent: 20,
-    monthsToBottom: 36,
-    rateAtBottom: 0.055,
-    monthlyRent: 2_400,
-    monthlySavings: 1_000,
-    propertyTaxRate: countyTaxRate(county),
-  });
+  const waiting = evaluateWaiting(
+    input,
+    { monthlyRent: 2_400, homeAppreciation: 0.05, rentGrowth: 0.035, investmentReturn: 0.07 },
+    { crashDepthPercent: 20, monthsToBottom: 36, rateAtBottom: 0.055 }
+  );
   push("evaluateWaiting.verdict", waiting.verdict);
 
   // --- the cohort panel ---
