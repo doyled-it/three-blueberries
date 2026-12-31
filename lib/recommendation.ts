@@ -28,7 +28,7 @@
 import type { Qualification, ScenarioInput, ScenarioResult } from "./types.ts";
 import type { DecisionThresholds, SavingsRaceInput } from "./rent-vs-buy.ts";
 import { savingsRace, LONG_RUN_WAGE_GROWTH } from "./rent-vs-buy.ts";
-import { DTI_CEILINGS } from "./data/programs.ts";
+import { DTI_CEILINGS, aboveCeilingClause } from "./data/programs.ts";
 
 /**
  * `no` means a gate fails that money cannot quickly fix.
@@ -135,9 +135,32 @@ export function dtiStanding(input: ScenarioInput, q: Qualification): "within" | 
   return paymentsReachIncome || residualFails || conventionalOverMax ? "stops" : "above-line";
 }
 
+/** The "Income needed for this house" card: the figure and its note. */
+export function incomeCard(q: Qualification): { annual: number; note: string } {
+  if (q.dtiIsGuideline) {
+    return {
+      annual: q.incomeToPassAnnual,
+      note: `To pass VA's residual income test and stay at or under the ${pct(DTI_CEILINGS.va.max, 0)} ceiling this page assumes. VA's ${pct(q.dtiCeiling, 0)} figure is a guideline, and VA sets no hard limit.`,
+    };
+  }
+  if (q.backEndDti > q.dtiCeiling) {
+    return {
+      annual: q.incomeToPassAnnual,
+      note: `To get under the ${pct(q.dtiCeiling, 0)} debt-to-income ceiling this page assumes.`,
+    };
+  }
+  return { annual: q.incomeRequiredAnnual, note: `To stay at or under a ${pct(q.dtiCeiling, 0)} debt-to-income ratio.` };
+}
+
 /** The debt-to-income card: the same line and the same reading as the verdict, so they cannot disagree. */
 export function dtiCard(input: ScenarioInput, q: Qualification): { tone: "pass" | "warn" | "fail" | "none"; note: string } {
   if (q.dtiIsGuideline) {
+    if (q.backEndDti > DTI_CEILINGS.va.max && q.residualIncome?.passes) {
+      return {
+        tone: "warn",
+        note: `Above the ${pct(DTI_CEILINGS.va.max, 0)} ceiling this page assumes. VA's guideline is ${pct(q.dtiCeiling, 0)}, and VA sets no hard limit.`,
+      };
+    }
     return {
       tone: "none",
       note: `VA's guideline is ${pct(q.dtiCeiling, 0)}, and it is not a ceiling. The card below is the test that decides.`,
@@ -146,10 +169,8 @@ export function dtiCard(input: ScenarioInput, q: Qualification): { tone: "pass" 
   const standing = dtiStanding(input, q);
   const line = pct(q.dtiCeiling, 0);
   if (standing === "within") return { tone: "pass", note: `Within the ${line} ceiling this page assumes.` };
-  if (standing === "above-line") {
-    return { tone: "warn", note: `Above the ${line} ceiling this page assumes. Some approvals go higher.` };
-  }
-  return { tone: "fail", note: `Above the ${line} ceiling this page assumes, and past the point where the verdict says No.` };
+  const tone = standing === "above-line" ? "warn" : "fail";
+  return { tone, note: `Above the ${line} ceiling this page assumes. ${aboveCeilingClause(input.loanType, q.backEndDti)}` };
 }
 
 export function recommend(
@@ -331,7 +352,7 @@ export function recommend(
       orNever(
         cashWithRatio(
           (race.yearsToAfford === null
-            ? `Not this house. ${aboveCeilingOnly ? "" : `${isVa ? dtiPass : "Your debt-to-income is within the ceiling"}, but `}the deposit is pulling away faster than you save, ` +
+            ? `Not this house. ${aboveCeilingOnly ? "The" : `${isVa ? dtiPass : "Your debt-to-income is within the ceiling"}, but the`} deposit is pulling away faster than you save, ` +
               `and the gap is ${money(cashShort)}. `
             : `Not yet, and the gap is ${money(cashShort)}. On your current saving that is about ` +
               `${race.yearsToAfford} year${race.yearsToAfford === 1 ? "" : "s"} away. `) + assumptionNote(raceInput)

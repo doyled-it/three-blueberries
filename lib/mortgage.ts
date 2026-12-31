@@ -28,6 +28,7 @@ import {
 } from "./data/ca-property.ts";
 import {
   DTI_CEILINGS,
+  aboveCeilingClause,
   FHA_NATIONAL_CEILING_BY_YEAR,
   FHA_NATIONAL_FLOOR_BY_YEAR,
   FHA_UPFRONT_MIP_RATE,
@@ -470,18 +471,6 @@ function estimateTaxWithholdingRate(grossAnnualIncome: number): number {
 }
 
 /**
- * The lowest gross annual income from which VA's residual test passes at that
- * income AND at every higher one.
- *
- * The withholding estimate is a step function, so net pay drops when income
- * crosses a bracket edge. The test can pass at $142,750 (25% withheld) and fail
- * at $150,000 (29% withheld). Solving each bracket on its own, as this used to,
- * named the $142,750 as the income that would do it, to someone already
- * earning $150,000 who fails. A threshold only counts if everything above it
- * passes too, so a bracket's solution is used only when the bracket above it
- * passes from its first dollar.
- */
-/**
  * The smallest whole-dollar income at or above `from` that passes `passes`.
  * The page prints incomes rounded to dollars, so the figure it names has to
  * pass when a reader types exactly that figure back in.
@@ -493,6 +482,18 @@ function wholeDollarsThatPass(from: number, passes: (annual: number) => boolean)
   return annual;
 }
 
+/**
+ * The lowest gross annual income from which VA's residual test passes at that
+ * income AND at every higher one.
+ *
+ * The withholding estimate is a step function, so net pay drops when income
+ * crosses a bracket edge. The test can pass at $142,750 (25% withheld) and fail
+ * at $150,000 (29% withheld). Solving each bracket on its own, as this used to,
+ * named the $142,750 as the income that would do it, to someone already
+ * earning $150,000 who fails. A threshold only counts if everything above it
+ * passes too, so a bracket's solution is used only when the bracket above it
+ * passes from its first dollar.
+ */
 function vaResidualIncomeThreshold(netNeededMonthly: number): number {
   let threshold = Infinity;
   for (let i = WITHHOLDING_BRACKETS.length - 1; i >= 0; i--) {
@@ -614,8 +615,8 @@ function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPaym
 
     notes.push(
       `VA weighs residual income above DTI. Clearing it can carry an approval well past ${(dtiCeiling * 100).toFixed(0)}%; ` +
-        `failing it sinks one that looks fine. The income figure here is what VA's residual test needs, not what ` +
-        `${(dtiCeiling * 100).toFixed(0)}% DTI would need.`
+        `failing it sinks one that looks fine. The income figure named here passes both the residual test and the ` +
+        `${(ceilingInfo.max * 100).toFixed(0)}% ceiling this page assumes, not what ${(dtiCeiling * 100).toFixed(0)}% DTI would need.`
     );
   }
 
@@ -694,7 +695,13 @@ function buildWarnings(input: ScenarioInput, loan: LoanFacts, qualification: Qua
   // failure. Emitting the standard warning here told a borrower who clears VA's
   // actual test that they needed more income than they already earn.
   if (qualification.dtiIsGuideline) {
-    if (qualification.backEndDti > qualification.dtiCeiling) {
+    if (qualification.backEndDti > DTI_CEILINGS.va.max && qualification.residualIncome?.passes) {
+      warnings.push(
+        `At ${pct(qualification.backEndDti, 1)}, you are above VA's ${pct(qualification.dtiCeiling, 0)} guideline and above the ` +
+          `${pct(DTI_CEILINGS.va.max, 0)} ceiling this page assumes. VA sets no hard limit. Residual income passes by ` +
+          `${money(qualification.residualIncome.available - qualification.residualIncome.required)}/month, but this is not a ratio to count on.`
+      );
+    } else if (qualification.backEndDti > qualification.dtiCeiling) {
       warnings.push(
         `At ${pct(qualification.backEndDti, 1)}, you are above VA's ${pct(qualification.dtiCeiling, 0)} guideline. That is not a cap. ` +
           (qualification.residualIncome?.passes
@@ -707,7 +714,7 @@ function buildWarnings(input: ScenarioInput, loan: LoanFacts, qualification: Qua
   } else if (!qualification.passesDti) {
     warnings.push(
       `At ${pct(qualification.backEndDti, 1)}, your debt-to-income ratio is above the ${pct(qualification.dtiCeiling, 0)} ceiling this ` +
-        `page assumes. Some approvals go higher. You would need ${money(qualification.incomeToPassAnnual)}/year to get under it, ` +
+        `page assumes. ${aboveCeilingClause(input.loanType, qualification.backEndDti)} You would need ${money(qualification.incomeToPassAnnual)}/year to get under ${pct(qualification.dtiCeiling, 0)}, ` +
         `or less monthly debt, or a cheaper house.`
     );
   }

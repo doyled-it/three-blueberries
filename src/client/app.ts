@@ -73,7 +73,7 @@ import {
 import { bridgeScenario } from "../../lib/scenario-bridge.ts";
 import { longDate, recordPeriod, type LatestRate } from "../../lib/latest-rate.ts";
 import { CALIFORNIA_ITEMISED_LIMIT_YEAR, CALIFORNIA_SCHEDULE_YEAR } from "../../lib/data/income-tax.ts";
-import { recommend, dtiCard, raceInputFor, assumptionNote } from "../../lib/recommendation.ts";
+import { recommend, dtiCard, incomeCard, raceInputFor, assumptionNote } from "../../lib/recommendation.ts";
 import {
   attachChartHover,
   attachStackHover,
@@ -349,16 +349,13 @@ function render(): void {
   // separator from an earlier template left behind by an edit.
   const NOT_AVAILABLE = "&mdash;".replace("&mdash;", "—");
   const { tone: dtiTone, note: dtiNote } = dtiCard(input, q);
+  const incomeNeeded = incomeCard(q);
 
   $("qualification").innerHTML = `
     <div class="stat">
       <span class="stat__label">Income needed for this house</span>
-      <span class="stat__value">${money(q.incomeRequiredAnnual)}<span class="stat__unit">/year</span></span>
-      <span class="stat__note">${
-        q.dtiIsGuideline
-          ? `To clear VA's residual income test, what VA actually underwrites. The ${pct(q.dtiCeiling, 0)} DTI figure is a guideline with no cap behind it.`
-          : `To stay at or under a ${pct(q.dtiCeiling, 0)} debt-to-income ratio.`
-      }</span>
+      <span class="stat__value">${money(incomeNeeded.annual)}<span class="stat__unit">/year</span></span>
+      <span class="stat__note">${incomeNeeded.note}</span>
     </div>
     <div class="stat">
       <span class="stat__label">Most house you can buy</span>

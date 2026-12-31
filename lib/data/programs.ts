@@ -271,6 +271,27 @@ export const DTI_CEILINGS: Record<
   },
 };
 
+/**
+ * What to say after "Above the N% ceiling this page assumes" for a loan that is
+ * not VA. The warning and the debt-to-income card both use it, so they cannot
+ * say different things about the same ratio. "Some approvals go higher" is kept
+ * for ratios that no figure we found rules out.
+ */
+export function aboveCeilingClause(loanType: LoanType, backEndDti: number): string {
+  if (!(backEndDti < 1)) return "Your debt payments are your whole income or more.";
+  const max = DTI_CEILINGS[loanType].max;
+  if (loanType === "conventional" && backEndDti > max) {
+    return "It is also over the 50% Fannie Mae's automated underwriting allows.";
+  }
+  if (loanType === "fha" && backEndDti > max) {
+    return "It is also above 56.99%, the highest figure we found lenders quoting for FHA.";
+  }
+  if (loanType === "jumbo" && backEndDti > max) {
+    return "It is also over 43%, a common jumbo lender ceiling.";
+  }
+  return "Some approvals go higher.";
+}
+
 // ---------------------------------------------------------------------------
 // VA residual income
 // Source: va-residual-income (38 CFR 36.4340(e))

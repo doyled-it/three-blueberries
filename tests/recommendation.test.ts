@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { evaluateScenario } from "../lib/mortgage.ts";
 import { bridgeScenario } from "../lib/scenario-bridge.ts";
 import { decide, compareRentVsBuy } from "../lib/rent-vs-buy.ts";
-import { recommend, dtiCard, type SavingsPosition } from "../lib/recommendation.ts";
+import { recommend, dtiCard, incomeCard, type SavingsPosition } from "../lib/recommendation.ts";
 import { CA_COUNTIES, type CaCounty } from "../lib/data/ca-loan-limits.ts";
 import type { ScenarioInput } from "../lib/types.ts";
 
@@ -646,5 +646,77 @@ test("follow-up: debt payments at or above the whole income are a flat No for ev
     const below = recFor({ ...base, household: { grossAnnualIncomes: [atIncome + 2_000], monthlyDebts: 0, size: 2 } } as ScenarioInput);
     assert.ok(below.result.qualification.backEndDti < 1);
     if (loanType === "jumbo" || loanType === "fha") assert.equal(below.rec.answer, "conditional", `${loanType}: ${below.rec.headline}`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Fix round 3b: cards and warnings that agree with the verdict.
+// ---------------------------------------------------------------------------
+
+const BROKE: SavingsPosition = { ...FLUSH, currentSavings: 0, monthlySavings: 0 };
+const VA_OVER_60 = { ...BASE_INPUT, loanType: "va", downPayment: { kind: "percent", value: 0 }, household: { grossAnnualIncomes: [132_000], monthlyDebts: 0, size: 1 } } as ScenarioInput;
+
+test("3b-1: a cash No with the ratio over the line starts a capital letter", () => {
+  const r = recFor({ ...BASE_INPUT, household: { grossAnnualIncomes: [170_000], monthlyDebts: 750, size: 2 } } as ScenarioInput, BROKE);
+  assert.equal(r.rec.answer, "no");
+  assert.match(r.rec.headline, /^Not this house\. The deposit is pulling away/);
+});
+
+test("3b-2: the income card names the income the headline names", () => {
+  const va = evaluateScenario(VA_OVER_60).qualification;
+  assert.equal(incomeCard(va).annual, va.incomeToPassAnnual);
+  assert.notEqual(va.incomeToPassAnnual, va.incomeRequiredAnnual);
+  assert.match(incomeCard(va).note, /To pass VA's residual income test and stay at or under the 60% ceiling this page assumes\. VA's 41% figure is a guideline, and VA sets no hard limit\./);
+
+  const over = evaluateScenario({ ...BASE_INPUT, household: { grossAnnualIncomes: [170_000], monthlyDebts: 750, size: 2 } }).qualification;
+  assert.ok(!over.passesDti);
+  assert.equal(incomeCard(over).annual, over.incomeToPassAnnual);
+
+  const within = evaluateScenario(BASE_INPUT).qualification;
+  assert.equal(incomeCard(within).annual, within.incomeRequiredAnnual);
+  assert.match(incomeCard(within).note, /To stay at or under a 45% debt-to-income ratio\./);
+  assert.equal(Math.round(within.incomeRequiredAnnual), 177_756);
+});
+
+test("3b-3: VA above 60% with residual passing is a warn card and an honest warning", () => {
+  const input = { ...VA_OVER_60 } as ScenarioInput;
+  const r = evaluateScenario(input);
+  const q = r.qualification;
+  assert.ok(q.backEndDti > 0.6 && q.residualIncome?.passes, `ratio ${q.backEndDti}`);
+  const card = dtiCard(input, q);
+  assert.equal(card.tone, "warn");
+  assert.equal(card.note, "Above the 60% ceiling this page assumes. VA's guideline is 41%, and VA sets no hard limit.");
+  const w = r.warnings.find((x) => /above VA's 41% guideline/.test(x)) ?? "";
+  assert.match(w, /above the 60% ceiling this page assumes\. VA sets no hard limit\. Residual income passes by \$[\d,]+\/month, but this is not a ratio to count on\./);
+  assert.doesNotMatch(w, /compensating/);
+});
+
+test("3b-3: VA between 41% and 60% keeps the compensating-factors warning and the guideline card", () => {
+  const input = { ...BASE_INPUT, loanType: "va", downPayment: { kind: "percent", value: 0 }, household: { grossAnnualIncomes: [145_000], monthlyDebts: 0, size: 1 } } as ScenarioInput;
+  const r = evaluateScenario(input);
+  const q = r.qualification;
+  if (q.backEndDti > 0.41 && q.backEndDti <= 0.6 && q.residualIncome?.passes) {
+    assert.match(r.warnings.join("\n"), /compensating factors/);
+    assert.match(dtiCard(input, q).note, /The card below is the test that decides/);
+  }
+});
+
+test("3b-4: above the ceiling, warning and card give the same specific clause", () => {
+  const cases: Array<[Partial<ScenarioInput>, RegExp]> = [
+    [{ household: { grossAnnualIncomes: [110_000], monthlyDebts: 750, size: 2 } }, /over the 50% Fannie Mae's automated underwriting allows/],
+    [{ household: { grossAnnualIncomes: [60_000], monthlyDebts: 750, size: 2 } }, /Your debt payments are your whole income or more\./],
+    [{ loanType: "fha", downPayment: { kind: "percent", value: 0.2 }, household: { grossAnnualIncomes: [100_000], monthlyDebts: 750, size: 2 } }, /above 56\.99%, the highest figure we found lenders quoting for FHA/],
+    [{ loanType: "jumbo", purchasePrice: 1_800_000, downPayment: { kind: "amount", value: 360_000 }, household: { grossAnnualIncomes: [200_000], monthlyDebts: 750, size: 2 } }, /over 43%, a common jumbo lender ceiling/],
+    [{ household: { grossAnnualIncomes: [170_000], monthlyDebts: 750, size: 2 } }, /Some approvals go higher\./],
+  ];
+  for (const [o, clause] of cases) {
+    const input = { ...BASE_INPUT, ...o } as ScenarioInput;
+    const r = evaluateScenario(input);
+    const w = r.warnings.find((x) => /debt-to-income ratio is above/.test(x)) ?? "";
+    const card = dtiCard(input, r.qualification).note;
+    assert.match(w, clause, w);
+    assert.match(card, clause, card);
+    assert.match(w, /You would need \$[\d,]+\/year to get under \d+%, or less monthly debt, or a cheaper house\./);
+    assert.doesNotMatch(card, /past the point where the verdict says No/);
   }
 });
