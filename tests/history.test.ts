@@ -139,7 +139,9 @@ test("waiting counts the ownership costs the rent-vs-buy panel counts, and princ
 
 test("with nothing earned on spare cash, waiting is ahead by ownership cost minus rent plus the price fall", () => {
   const r = evaluateWaiting(waitScenario, { ...waitMarket, investmentReturn: 0 }, { crashDepthPercent: 25, monthsToBottom: 36, rateAtBottom: 0.06 });
-  const y3 = ownNow().years[2]!;
+  // Upkeep on the buy-now house follows the fall: 25% over 36 months, in a straight line.
+  const fallPath = (m: number) => 900_000 - 225_000 * (Math.min(m, 36) / 36);
+  const y3 = compareRentVsBuy({ ...bridgeScenario(waitScenario, evaluateScenario(waitScenario), waitMarket).itemised, homeValueAt: fallPath }).years[2]!;
   // Three years of owning (closing costs included) less three years of rent, plus the house falling 25%.
   const expected = y3.buyMoneyBurned - y3.rentMoneyBurned + 900_000 * 0.25;
   assert.ok(Math.abs(r.positionAtBottom - expected) < 1, `${r.positionAtBottom} against ${expected}`);
@@ -521,3 +523,33 @@ test("the caveat says each thing once", () => {
   assert.equal(mentions, 1, `"median household income" appears ${mentions} times`);
 });
 
+
+// --- Upkeep follows the scenario's own prices -------------------------------
+
+test("compareRentVsBuy charges upkeep on a supplied value path, and on appreciation without one", () => {
+  const input = bridgeScenario(waitScenario, evaluateScenario(waitScenario), waitMarket).itemised;
+  const flat = compareRentVsBuy({ ...input, years: 3, homeValueAt: () => input.purchasePrice });
+  const rising = compareRentVsBuy({ ...input, years: 3 });
+  const rate = input.monthlyMaintenance / input.purchasePrice;
+  // Year one on a flat house is exactly the upkeep rate on the price, twelve times.
+  assert.ok(Math.abs(flat.monthly[0]!.own - rising.monthly[0]!.own) < 0.01);
+  const month25 = flat.monthly[24]!.own - rising.monthly[24]!.own;
+  assert.ok(Math.abs(month25 + input.purchasePrice * rate * (Math.pow(1 + input.homeAppreciation, 2) - 1)) < 0.5, `${month25}`);
+});
+
+test("waiting: upkeep on the buy-now house falls with the prices, then stays flat", () => {
+  // Independent check (wait_attrib.py, scenario rule, tax limits and 2026 standard deduction applied):
+  // San Diego 12% fall over 63 months to 7.35%, default house, 10% return: waiting is ahead by 620,708.
+  const market = { monthlyRent: 2_750, homeAppreciation: 0.065, rentGrowth: 0.035, investmentReturn: 0.1 };
+  const r = evaluateWaiting(waitScenario, market, { crashDepthPercent: 12, monthsToBottom: 63, rateAtBottom: 0.0735 });
+  assert.ok(Math.abs(r.positionAtHorizon - 620_708) < 6_000, `${r.positionAtHorizon}`);
+});
+
+test("waiting: with no fall, both purchases keep appreciating, as before", () => {
+  const market = { monthlyRent: 2_750, homeAppreciation: 0.065, rentGrowth: 0.035, investmentReturn: 0.1 };
+  const r = evaluateWaiting(waitScenario, market, { crashDepthPercent: 12, monthsToBottom: 63, rateAtBottom: 0.0735 });
+  // Independent figure for the page-default no-fall case is -59,770; the scenario rule leaves it alone.
+  // The page differs from the script by about 8,600 here: it prices the later buyer's insurance from the
+  // risen price and steps upkeep up each year. Both are defensible when prices rise, so this only guards the scale.
+  assert.ok(Math.abs(r.ifPricesKeepRising.positionAtHorizon - -59_770) < 10_000, `${r.ifPricesKeepRising.positionAtHorizon}`);
+});

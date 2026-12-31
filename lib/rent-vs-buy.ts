@@ -101,6 +101,13 @@ export interface RentVsBuyInput {
    */
   tax?: OwnerTaxProfile;
 
+  /**
+   * The house's value after `monthsElapsed` months, when the scenario fixes the price
+   * path instead of letting it appreciate. Upkeep follows it, and so does the value
+   * at each year end. Omit it and the house appreciates at `homeAppreciation`.
+   */
+  homeValueAt?: (monthsElapsed: number) => number;
+
   years?: number;
 }
 
@@ -221,8 +228,8 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
     const paymentsMade = pi * 12;
     const interestPaid = Math.max(paymentsMade - principalPaid, 0);
 
-    // Maintenance scales with the value of the thing being maintained.
-    const maintenance = homeValue * maintenanceRate * 12;
+    // Maintenance scales with the value of the thing being maintained, month by month.
+    let maintenance = 0;
     const carryingAnnual = carrying * 12;
 
     const taxRelief = reliefFor(interestPaid, year - 1);
@@ -231,8 +238,10 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
     for (let m = 0; m < 12; m++) {
       const monthIndex = (year - 1) * 12 + m + 1;
       const miThisMonth = miEnds === null || miEnds === undefined ? mi : monthIndex <= miEnds ? mi : 0;
+      const valueNow = input.homeValueAt ? input.homeValueAt(monthIndex - 1) : homeValue;
+      maintenance += valueNow * maintenanceRate;
       const ownMonthly =
-        pi + carrying + miThisMonth + homeValue * maintenanceRate - (input.monthlyRentalIncome ?? 0) - monthlyRelief;
+        pi + carrying + miThisMonth + valueNow * maintenanceRate - (input.monthlyRentalIncome ?? 0) - monthlyRelief;
       const difference = ownMonthly - rent;
       // If owning costs more, the renter banks the difference. If renting costs
       // more, the renter has to draw the difference out of the portfolio.
@@ -245,7 +254,7 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
       mi * (miEnds === null || miEnds === undefined ? 12 : Math.max(0, Math.min(12, miEnds - (year - 1) * 12)));
     buyBurned += interestPaid + carryingAnnual + miAnnual + maintenance - taxRelief;
 
-    homeValue *= 1 + input.homeAppreciation;
+    homeValue = input.homeValueAt ? input.homeValueAt(year * 12) : homeValue * (1 + input.homeAppreciation);
     rent *= 1 + input.rentGrowth;
     // Property tax is Prop 13 capped and insurance broadly tracks it. Mortgage
     // insurance is deliberately NOT escalated: it is a fixed percentage of the

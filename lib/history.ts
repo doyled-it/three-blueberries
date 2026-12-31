@@ -303,10 +303,19 @@ interface PurchaseRun {
   purchase: WaitPurchase;
 }
 
-function runPurchase(scenario: ScenarioInput, market: MarketAssumptions, months: number): PurchaseRun {
+/**
+ * `valueAt` is the house's value path when the scenario fixes it (a fall to the bottom,
+ * then flat), so upkeep follows the scenario. Left out, the house appreciates.
+ */
+function runPurchase(
+  scenario: ScenarioInput,
+  market: MarketAssumptions,
+  months: number,
+  valueAt?: (monthsElapsed: number) => number
+): PurchaseRun {
   const bridge = bridgeScenario(scenario, evaluateScenario(scenario), market);
   const input = bridge.itemised;
-  const r = compareRentVsBuy({ ...input, years: Math.ceil(months / 12) + 1 });
+  const r = compareRentVsBuy({ ...input, years: Math.ceil(months / 12) + 1, ...(valueAt ? { homeValueAt: valueAt } : {}) });
   const closing = input.closingCosts;
   const escrow = input.escrowDeposit ?? 0;
   const f = r.firstYear;
@@ -339,7 +348,8 @@ function runPurchase(scenario: ScenarioInput, market: MarketAssumptions, months:
  *
  * "Ahead" is the difference in net worth: cash on hand, plus the house less its loan.
  * Once both paths own the same house its value cancels. Prices do not move after the
- * bottom. The rival case is prices that keep rising at the rent-vs-buy appreciation.
+ * bottom, and upkeep follows that: the buy-now house falls linearly to the bottom and stays
+ * there, the later buyer's house stays flat. The rival case is prices that keep rising at the rent-vs-buy appreciation.
  */
 export function evaluateWaiting(
   scenario: ScenarioInput,
@@ -350,9 +360,17 @@ export function evaluateWaiting(
   const T = Math.max(1, Math.round(monthsToBottom));
   const horizon = T + WAIT_MONTHS_AFTER_PURCHASE;
 
-  const position = (later: ScenarioInput, priceFall: number) => {
-    const now = runPurchase(scenario, market, horizon);
-    const after = runPurchase(later, market, WAIT_MONTHS_AFTER_PURCHASE);
+  const position = (later: ScenarioInput, priceFall: number, falls: boolean) => {
+    // In the fall case the buy-now house loses `priceFall` in a straight line to the bottom and
+    // then stays put, and the later buyer's house stays put. Upkeep follows those values. In the
+    // no-fall case both houses keep appreciating, which is what the rent-versus-buy panel assumes.
+    const now = runPurchase(
+      scenario,
+      market,
+      horizon,
+      falls ? (m) => scenario.purchasePrice - (priceFall * Math.min(m, T)) / T : undefined
+    );
+    const after = runPurchase(later, market, WAIT_MONTHS_AFTER_PURCHASE, falls ? () => later.purchasePrice : undefined);
     // The waiter starts holding the cash the owner handed over, then keeps or covers the
     // difference every month, and pays the second purchase out of it.
     let cash = now.cashAtClosing;
@@ -381,9 +399,9 @@ export function evaluateWaiting(
     downPayment: { kind: "percent", value: downShare(scenario) },
   };
   const fallDollars = scenario.purchasePrice - laterScenario.purchasePrice;
-  const p = position(laterScenario, fallDollars);
+  const p = position(laterScenario, fallDollars, true);
   const risen = scenario.purchasePrice * Math.pow(1 + market.homeAppreciation, T / 12);
-  const level = position({ ...scenario, purchasePrice: risen, downPayment: laterScenario.downPayment }, scenario.purchasePrice - risen);
+  const level = position({ ...scenario, purchasePrice: risen, downPayment: laterScenario.downPayment }, scenario.purchasePrice - risen, false);
 
   const path: WaitingPoint[] = p.at.map((value, month) => ({ month, value }));
 
