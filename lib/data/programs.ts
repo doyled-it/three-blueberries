@@ -261,7 +261,7 @@ export const DTI_CEILINGS: Record<
     // FHA's ratios are HUD's, from Handbook 4000.1. Fannie's Selling Guide does
     // not cover FHA loans.
     sourceIds: ["hud-4000-1-dti"],
-    note: "FHA's manual ceiling is 43%, but automated approval with compensating factors reaches 56.99%. That is an underwriting limit, not a lifestyle recommendation.",
+    note: "Manually underwritten FHA loans start at a 43% limit and can reach 50% with two documented compensating factors. Automated approval can go higher; lenders quote 56.99%, which we did not find in HUD's handbook. That is an underwriting limit, not a lifestyle recommendation.",
   },
   va: {
     typical: 0.41,
