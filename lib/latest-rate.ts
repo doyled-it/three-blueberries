@@ -47,7 +47,7 @@ export function latestRateLabel(l: LatestRate): string {
 
 /** The standing disclosure for the second figure. */
 export const LATEST_RATE_ESTIMATE =
-  "holding price and income at their last known values, so it is an estimate";
+  "with price and income held at their last known values (an estimate)";
 
 /**
  * What a record row's label means. The county series are quarterly or annual
