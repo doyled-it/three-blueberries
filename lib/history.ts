@@ -16,6 +16,7 @@
  */
 
 import { monthlyPayment } from "./amortization.ts";
+import { MORTGAGE_DELINQUENCY } from "./data/signals.ts";
 import { DEFAULT_COUNTY, historyFor, type CountyHistory, type HistoryRow } from "./data/history.ts";
 import type { CaCounty } from "./data/ca-loan-limits.ts";
 
@@ -529,7 +530,7 @@ export function crashPresets(county: CaCounty = DEFAULT_COUNTY): CrashPreset[] {
       monthsToBottom: 18,
       rateAtBottom: 0.055,
       basis:
-        "Prices flat, rates easing toward 5.5%. The consensus 2026 forecast, and the most common outcome by far: California housing spends most years not crashing.",
+        "A path with flat prices and slowly falling rates, as a mild case. It is a scenario to test against, not a forecast.",
     },
     {
       id: "stagflation",
@@ -538,7 +539,7 @@ export function crashPresets(county: CaCounty = DEFAULT_COUNTY): CrashPreset[] {
       monthsToBottom: 36,
       rateAtBottom: 0.095,
       basis:
-        "The scenario that breaks the 'just wait' thesis: a real decline with no rate relief. Rare, but it is what the early 1980s looked like, and it turns a 20% discount into almost nothing.",
+        "The scenario that breaks the 'just wait' thesis: a real decline with no rate relief. A hypothetical, not a prediction: the early 1980s paired high rates with weak prices, though the FHFA metro series for those years contains single-quarter spikes, so treat that parallel loosely. It turns a 20% discount into almost nothing.",
     },
     {
       id: "recession",
@@ -547,7 +548,7 @@ export function crashPresets(county: CaCounty = DEFAULT_COUNTY): CrashPreset[] {
       monthsToBottom: 30,
       rateAtBottom: 0.05,
       basis:
-        "Moody's has framed the recession case for 'significantly overvalued' metros as a decline of 15-20% with rates falling. Coastal California screens as overvalued on price-to-income, so this is the mainstream bear case, not a fringe one.",
+        "A recession case: a 20% decline with rates falling. Coastal California screens as overvalued on price-to-income by this site's own numbers, so this is a plausible bear case, not a fringe one.",
     },
     {
       id: "worse-than-2008",
@@ -555,7 +556,7 @@ export function crashPresets(county: CaCounty = DEFAULT_COUNTY): CrashPreset[] {
       depthPercent: tailDepth,
       monthsToBottom: 48,
       rateAtBottom: 0.04,
-      basis: `Beyond anything in ${place}'s record, whose worst was ${worstDepth.toFixed(1)}% from the ${severe.peakMonth.slice(0, 4)} peak. Here because you asked for the tail, not because the data points here: it needs a shock bigger than the subprime collapse, and delinquency is nowhere near where it sat going into that.`,
+      basis: `Beyond anything in ${place}'s record, whose worst was ${worstDepth.toFixed(1)}% from the ${severe.peakMonth.slice(0, 4)} peak. Here because you asked for the tail, not because the data points here: it needs a shock bigger than the subprime collapse, and ${DELINQUENCY_CONTEXT}`,
     },
     {
       id: "japan",
@@ -571,6 +572,19 @@ export function crashPresets(county: CaCounty = DEFAULT_COUNTY): CrashPreset[] {
     },
   ];
 }
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The newest delinquency reading, with its date. Derived from the series. */
+const DELINQUENCY_CONTEXT = (() => {
+  const [latestMonth, latest] = MORTGAGE_DELINQUENCY[MORTGAGE_DELINQUENCY.length - 1]!;
+  const label = `${MONTH_NAMES[Number(latestMonth.slice(5, 7)) - 1]} ${latestMonth.slice(0, 4)}`;
+  return `national mortgage delinquency in this site's series was ${latest.toFixed(2)}% in ${label}.`;
+})();
+
+/** Shown wherever a county's early declines are listed. */
+export const SPIKE_CAVEAT =
+  "Some early-1980s declines in the FHFA metro series come from single-quarter data spikes, so the earliest declines on record may look deeper than they were.";
 
 /** The preset the UI opens on. See crashPresets() for why it's the mild one. */
 export function defaultCrashPreset(county: CaCounty = DEFAULT_COUNTY): CrashPreset {
@@ -603,7 +617,7 @@ export function historicalContext(county: CaCounty = DEFAULT_COUNTY) {
       : `Price is not payment. ${place}'s dearest month to BUY was ${dearestPrice.month.slice(0, 4)} at ` +
         `${money(dearestPrice.price)}, but its dearest month to OWN was ${dearestPayment.month.slice(0, 4)}: the same ` +
         `house at ${money(dearestPayment.price)} and ${(dearestPayment.rate * 100).toFixed(2)}%, not ` +
-        `${(dearestPrice.rate * 100).toFixed(2)}%. And if a recession cracks prices, rate cuts are what stop the crack.`;
+        `${(dearestPrice.rate * 100).toFixed(2)}%. And recessions that push prices down are also when the Fed has tended to cut rates.`;
 
   const declineCaveat =
     drops.length === 1
@@ -621,10 +635,11 @@ export function historicalContext(county: CaCounty = DEFAULT_COUNTY) {
     extremes,
     caveats: [
       declineCaveat,
+      ...(drops.some((d) => d.peakMonth < "1984") ? [SPIKE_CAVEAT] : []),
       priceNotPayment,
-      "You have to still have a job at the bottom. California unemployment roughly doubled last time; the people who bought the dip were the ones whose income held.",
-      "Credit tightens exactly when prices fall. In 2009 private lenders went back to 20% down; FHA at 3.5% and VA at zero stayed open.",
-      "In California, buying lower is permanent: Prop 13 locks your assessed value to your price and caps growth at 2%/year, so a cheaper entry keeps paying you back for as long as you own.",
+      "You have to still have a job at the bottom. California unemployment more than doubled last time; the people who bought the dip were the ones whose income held.",
+      "Credit tightens exactly when prices fall. In 2009 many lenders tightened and asked for larger down payments; FHA at 3.5% and VA at zero stayed open.",
+      "In California, buying lower is permanent: Prop 13 locks your assessed value to your price and caps its growth at 2% a year (or inflation, if lower), so a cheaper entry keeps paying you back for as long as you own.",
     ],
   };
 }

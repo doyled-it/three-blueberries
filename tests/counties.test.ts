@@ -243,7 +243,9 @@ test("no signal reading names a year that is not this county's own peak or troug
     const peakYear = peakMonth.slice(0, 4);
     const troughYear = troughMonth.slice(0, 4);
     for (const r of readings) {
-      for (const year of r.reading.match(/\b(19|20)\d{2}\b/g) ?? []) {
+      // A data date such as "as of March 2026" is the series' own date, not a claim about a year.
+      const withoutDataDates = r.reading.replace(/as of [A-Z][a-z]+ \d{4}/gi, "");
+      for (const year of withoutDataDates.match(/\b(19|20)\d{2}\b/g) ?? []) {
         assert.ok(
           year === peakYear || year === troughYear || year === "1990" || year === "2008",
           `${county}/${r.key} names ${year}; its peak is ${peakYear} and its trough is ${troughYear}`

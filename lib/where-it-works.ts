@@ -13,11 +13,11 @@
  * are. Recheck it against `allStandings()` after any data refresh rather than
  * trusting these names.
  *
- * So affordability did not disappear from California. It relocated to where the
- * work is not. And the sharpest way to see that is to correlate what a county
- * PAYS against how many years of that pay a house there costs: the better a
- * county pays, the worse its housing multiple, at r = +0.71. Prices track pay at
- * r = +0.91, which means a raise does not get you in, it gets bid away.
+ * The sharpest way to see this is to correlate what a county PAYS against how
+ * many years of that pay a house there costs: the better a county pays, the
+ * worse its housing multiple, at r = +0.71. Prices track pay at r = +0.91. That
+ * is an association across 58 unweighted counties in one year (2023 incomes),
+ * not evidence of what a raise does to anyone.
  *
  * That is a harder claim than "housing got expensive", and it is the one the
  * data actually supports:
@@ -124,12 +124,12 @@ export function payTrap(sampleSize = 10): PayTrap {
       `California's ten best-paying counties pay a median ${money(bestPaying.medianIncome)}, where a house costs ` +
       `${bestPaying.medianMultiple.toFixed(1)} years of it; the ten worst-paying pay ${money(worstPaying.medianIncome)}, ` +
       `where it costs ${worstPaying.medianMultiple.toFixed(1)}. Across all 58, the better the pay, the worse the ` +
-      `multiple. Earning more does not get you in; it gets bid away.`,
+      `multiple. Counties where people earn more are also counties where a home costs more multiples of income.`,
   };
 }
 
 export const WHERE_IT_WORKS_CAVEAT =
-  `Home values are Zillow's typical single-family value today; incomes are each county's own Census median from ` +
-  `${COUNTY_INCOME_YEAR}, the most recent SAIPE year, not a statewide figure. Current values against year-old ` +
-  `incomes run every multiple slightly HIGH. A snapshot, not a trend: it cannot see jobs arriving or leaving, and ` +
+  `Home values are Zillow's typical single-family value; incomes are each county's own Census median from ` +
+  `${COUNTY_INCOME_YEAR} (SAIPE), not a statewide figure. Home values are from the August 2026 data build, against ` +
+  `${COUNTY_INCOME_YEAR} incomes, so every multiple runs HIGH to the extent incomes have risen since. A snapshot, not a trend: it cannot see jobs arriving or leaving, and ` +
   `it says nothing about whether you would want to live in these places, which is what arithmetic is worst at.`;

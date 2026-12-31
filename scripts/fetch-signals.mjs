@@ -9,7 +9,7 @@
  *   MEHOINUSCAA646N  California median household income, NOMINAL, annual
  *   MSACSR           Months' supply of NEW houses, national, monthly
  *   DRSFRMACBS       Delinquency rate, single-family residential mortgages, quarterly
- *   CAUR                   California unemployment rate, annual
+ *   CAUR                   California unemployment rate, monthly
  *
  * Caveats that must travel with this data (see lib/signals.ts):
  *   - MSACSR covers NEW construction only. Existing-home supply is a different,
@@ -93,7 +93,7 @@ export const MORTGAGE_DELINQUENCY: readonly SignalRow[] = [
 ${fmt(delinquency)}
 ];
 
-/** California unemployment rate, annual, percent. */
+/** California unemployment rate, monthly, percent. */
 export const CA_UNEMPLOYMENT: readonly SignalRow[] = [
 ${fmt(unemployment)}
 ];

@@ -24,7 +24,11 @@ export interface Source {
   title: string;
   publisher: string;
   url: string;
-  /** When the underlying figure was published or last verified by us. */
+  /**
+   * When the underlying figure was published. Where the page carries no publication
+   * date, the day we last read the page (a date shown as 2026-12-31 with no other
+   * date in the entry means that).
+   */
   asOf: string;
   /** When the figure takes effect, for a source that changes on a date. YYYY-MM-DD. */
   effective?: string;
@@ -76,7 +80,9 @@ export const SOURCES = {
     title: "Mortgagee Letter 2023-05: Reduction of Annual Mortgage Insurance Premium Rates",
     publisher: "U.S. Department of Housing and Urban Development",
     url: "https://www.hud.gov/sites/dfiles/OCHCO/documents/2023-05hsgml.pdf",
-    asOf: "2023-03-20",
+    // The letter is dated 22 February 2023 and takes effect 20 March 2023.
+    asOf: "2023-02-22",
+    effective: "2023-03-20",
     kind: "published",
     caveat:
       "The rate table is still in force. The letter's summary calls the loan-size threshold the national conforming loan limit, but its table prints $726,200, and so does the current handbook. This page uses $726,200.",
@@ -144,18 +150,20 @@ export const SOURCES = {
     title: "VA funding fee and loan closing costs",
     publisher: "U.S. Department of Veterans Affairs",
     url: "https://www.va.gov/housing-assistance/home-loans/funding-fee-and-closing-costs/",
-    asOf: "2026-01-01",
+    asOf: "2026-12-31",
     kind: "statutory",
   },
 
   "va-residual-income": {
     id: "va-residual-income",
-    title: "VA Lender's Handbook M26-7, Chapter 4: residual income requirements by region and family size",
+    title: "VA Lenders Handbook (VA Pamphlet 26-7), Chapter 4: residual income requirements by region and family size",
     publisher: "U.S. Department of Veterans Affairs",
-    url: "https://www.benefits.va.gov/warms/pam26_7.asp",
-    asOf: "2026-01-01",
+    // The handbook itself is hosted on KnowVA, which does not load without a browser session. This is VA's lender page, which links to it.
+    url: "https://www.benefits.va.gov/HOMELOANS/lenders.asp",
+    asOf: "2026-12-31",
     kind: "published",
-    caveat: "California is in the West region, which carries the highest residual income minimums in the country.",
+    caveat:
+      "California is in the West region. The VA's old handbook address (benefits.va.gov/warms/pam26_7.asp) is dead and the current handbook page did not load for us, so we could not open the table ourselves on the date shown (our last check). A search of VA's pages returned the West column for loans of $80,000 or more as $491, $823, $990, $1,117 and $1,158 for families of one to five; confirm against the handbook before relying on it.",
   },
 
   "fannie-b3-6-02": {
@@ -163,7 +171,7 @@ export const SOURCES = {
     title: "Selling Guide B3-6-02: Debt-to-Income Ratios",
     publisher: "Fannie Mae",
     url: "https://selling-guide.fanniemae.com/sel/b3-6-02/debt-income-ratios",
-    asOf: "2026-01-01",
+    asOf: "2026-12-31",
     kind: "published",
     caveat:
       "50% is the ceiling for loans run through Desktop Underwriter. Manually underwritten loans cap at 36%, or 45% with reserves and a strong credit profile. Hitting the ceiling is not the same as being comfortable.",
@@ -173,19 +181,19 @@ export const SOURCES = {
     id: "hud-4000-1-dti",
     title: "Single Family Housing Policy Handbook 4000.1, II.A.5: Qualifying Ratios",
     publisher: "U.S. Department of Housing and Urban Development",
-    url: "https://www.hud.gov/hud-partners/single-family-4000-1",
-    asOf: "2026-01-01",
+    url: "https://www.hud.gov/hud-partners/single-family-handbook-4000-1",
+    asOf: "2026-12-31",
     kind: "published",
     caveat:
-      "43% is FHA's manual-underwriting ceiling. TOTAL Scorecard approvals with documented compensating factors run higher, and 56.99% is the practical maximum lenders will process. FHA's ratios come from HUD, not from Fannie Mae's Selling Guide, which does not cover FHA loans at all.",
+      "Read in the handbook PDF linked from this page (last revised 8/12/2026 in the copy we read): for manually underwritten loans the base maximum ratios are 31/43, rising to 37/47 or 40/50 with documented compensating factors. Loans approved through the TOTAL Mortgage Scorecard can go higher. We did not find the 56.99% figure in the handbook text; it is widely quoted by lenders and we treat it as an estimate. FHA's ratios come from HUD, not from Fannie Mae's Selling Guide, which does not cover FHA loans at all.",
   },
 
   "jumbo-lender-overlays": {
     id: "jumbo-lender-overlays",
     title: "Jumbo debt-to-income ceilings, compiled from lender guidelines",
     publisher: "Compiled from published non-agency lender guidelines",
-    url: "https://www.consumerfinance.gov/rules-policy/regulations/1026/43/",
-    asOf: "2026-01-01",
+    url: "https://www.ecfr.gov/current/title-12/chapter-X/part-1026/subpart-E/section-1026.43",
+    asOf: "2026-12-31",
     kind: "estimate",
     caveat:
       "Jumbo loans are non-agency: Fannie Mae does not buy them and publishes no ratio for them. Each lender sets its own ceiling. 43% was Regulation Z's general Qualified Mortgage limit until a price-based test replaced it in 2021, and lenders still commonly use it. 6-12 months of reserves is typical, but there is no single published number and this one is an estimate.",
@@ -195,11 +203,12 @@ export const SOURCES = {
     id: "prop-13",
     title: "Proposition 13 (California Constitution, Article XIII A)",
     publisher: "California State Board of Equalization",
-    url: "https://www.boe.ca.gov/proptaxes/decline-in-value/",
+    // BOE Publication 29, California Property Tax: An Overview (March 2025), pages on Article XIII A.
+    url: "https://www.boe.ca.gov/proptaxes/pdf/pub29.pdf",
     asOf: "1978-06-06",
     kind: "statutory",
     caveat:
-      "Sets the 1% base rate and caps assessed-value growth at 2% per year. It does NOT cap the voter-approved bonds and direct assessments stacked on top, which is why nobody actually pays 1%.",
+      "Sets the 1% base rate and caps annual growth in assessed value at the lesser of inflation and 2% (BOE Publication 29 says increases are limited to no more than 2 percent, tied to inflation). It does NOT cap the voter-approved bonds and direct assessments stacked on top, which is why nobody actually pays 1%.",
   },
 
   "ca-homeowners-exemption": {
@@ -207,7 +216,7 @@ export const SOURCES = {
     title: "Homeowners' Exemption",
     publisher: "California State Board of Equalization",
     url: "https://www.boe.ca.gov/proptaxes/homeowners_exemption.htm",
-    asOf: "2026-01-01",
+    asOf: "2026-12-31",
     kind: "statutory",
     caveat:
       "$7,000 off assessed value for an owner-occupied home. You must file for it. It is worth about $70-80/year.",
@@ -217,8 +226,9 @@ export const SOURCES = {
     id: "ca-supplemental-tax",
     title: "Supplemental Assessments",
     publisher: "California State Board of Equalization",
-    url: "https://www.boe.ca.gov/proptaxes/faqs/supplemental.htm",
-    asOf: "2026-01-01",
+    // BOE Publication 29 (March 2025), section on supplemental assessments. The old FAQ page is gone.
+    url: "https://www.boe.ca.gov/proptaxes/pdf/pub29.pdf",
+    asOf: "2025-03-01",
     kind: "statutory",
     caveat:
       "The bill nobody warns you about. When you buy, the county reassesses to your purchase price and bills you the difference from the seller's old assessment, prorated. Your lender's impound account does not cover it. It arrives months after closing as a bill you pay out of pocket.",
@@ -228,8 +238,9 @@ export const SOURCES = {
     id: "ca-county-tax-rates",
     title: "County effective property tax rates, California",
     publisher: "Compiled from county auditor-controller tax rate books",
-    url: "https://www.boe.ca.gov/proptaxes/",
-    asOf: "2026-01-01",
+    // The BOE property tax index page returned an error when we checked, so this cites the BOE overview that states the 1% base and the voter-approved add-ons.
+    url: "https://www.boe.ca.gov/proptaxes/pdf/pub29.pdf",
+    asOf: "2025-03-01",
     kind: "estimate",
     caveat:
       "The 1% base is statutory and exact. The add-on is a county-level typical value; your actual rate depends on your specific tax rate area (TRA) and can swing meaningfully within one county. Check your county assessor's parcel lookup for the real number before you trust a payment.",
@@ -240,7 +251,7 @@ export const SOURCES = {
     title: "Mello-Roos Community Facilities Districts",
     publisher: "California State Treasurer / county auditor-controllers",
     url: "https://www.treasurer.ca.gov/cdiac/",
-    asOf: "2026-01-01",
+    asOf: "2026-12-31",
     kind: "estimate",
     caveat:
       "A CFD special tax on top of your property tax, common in developments built after ~1982. Ranges from a few hundred to over $10,000/year and is invisible on most listing sites. It is per-parcel. The only reliable number comes from the title report or the county auditor.",
@@ -251,7 +262,7 @@ export const SOURCES = {
     title: "Representative private mortgage insurance rate bands by LTV and credit score",
     publisher: "Compiled from mortgage insurer rate cards; range cross-checked against Urban Institute",
     url: "https://www.urban.org/policy-centers/housing-finance-policy-center",
-    asOf: "2026-01-01",
+    asOf: "2026-12-31",
     kind: "estimate",
     caveat:
       "PMI is priced by the individual insurer your lender uses, and the card is not public. The table runs 0.19% to 1.85%, wider than the 0.46%-1.50% band the Urban Institute reports as typical, because both tails (a 760+ borrower just under 20% down, and a sub-640 borrower at 97% LTV) sit outside it. Right to within roughly a tenth of a point, but only a real quote is real.",
@@ -273,7 +284,7 @@ export const SOURCES = {
     title: "California homeowners insurance cost and availability, 2026",
     publisher: "Market surveys; California Department of Insurance / California FAIR Plan",
     url: "https://www.insurance.ca.gov/",
-    asOf: "2026-01-01",
+    asOf: "2026-12-31",
     kind: "survey",
     caveat:
       "California's market is in crisis. A standard HO-3 in a non-wildfire ZIP runs roughly $1,400-$2,400/year, but a brush-adjacent property can quote $5,000-$25,000+, and FAIR Plan policies average around $3,000-$3,200 with high-risk ZIPs far above that. This is the single most volatile line in your payment. Get a real quote before you write an offer.",
@@ -284,10 +295,10 @@ export const SOURCES = {
     title: "Buyer closing costs in California",
     publisher: "Market surveys of escrow, title, and lender fees",
     url: "https://www.consumerfinance.gov/owning-a-home/loan-estimate/",
-    asOf: "2026-01-01",
-    kind: "survey",
+    asOf: "2026-12-31",
+    kind: "estimate",
     caveat:
-      "Buyer closing costs typically run 2%-5% of purchase price, and escrow fees are customarily split with the seller in most of California. Everything here is negotiable and varies by county custom. Your Loan Estimate is the number that counts.",
+      "We assume 2.5% of price. Roughly 2% to 5% is a common range, but we have no primary source for it, which is why this is labelled an estimate. Who pays which fee varies by county and by negotiation. Your Loan Estimate is the number that counts.",
   },
 
   "maintenance-reserve": {
@@ -295,7 +306,7 @@ export const SOURCES = {
     title: "Annual home maintenance reserve, 1% of value rule of thumb",
     publisher: "Common financial-planning guidance",
     url: "https://www.consumerfinance.gov/owning-a-home/",
-    asOf: "2026-01-01",
+    asOf: "2026-12-31",
     kind: "estimate",
     caveat:
       "No lender counts this and no calculator shows it, but the roof still ages. 1%/year is the usual rule; older homes run higher, newer builds lower in early years. We show it separately so it never gets confused with what you're required to pay.",
@@ -314,9 +325,9 @@ export const SOURCES = {
 
   "obbba-salt-cap": {
     id: "obbba-salt-cap",
-    title: "One Big Beautiful Bill Act sec. 70120: state and local tax deduction cap",
-    publisher: "Public Law 119-21, via the IRS",
-    url: "https://www.irs.gov/newsroom/one-big-beautiful-bill-act-provisions",
+    title: "26 U.S.C. 164(b)(7): state and local tax deduction cap, as amended by Public Law 119-21 sec. 70120",
+    publisher: "U.S. Code, via Cornell Legal Information Institute",
+    url: "https://www.law.cornell.edu/uscode/text/26/164",
     asOf: "2025-07-04",
     kind: "statutory",
     caveat:
@@ -339,7 +350,7 @@ export const SOURCES = {
     title: "E-5 Population and Housing Estimates for Cities, Counties and the State, 2020-2026",
     publisher: "California Department of Finance, Demographic Research Unit",
     url: "https://dof.ca.gov/forecasting/demographics/estimates/e-5-population-and-housing-estimates-for-cities-counties-and-the-state-2020-2026/",
-    asOf: "2026-01-01",
+    asOf: "2026-12-31",
     kind: "published",
     caveat:
       "Used only as the denominator for FAIR Plan penetration: single detached housing units per county, so detached houses are compared with detached houses. It counts units, not households, so a county with many vacant or seasonal homes reads slightly low.",

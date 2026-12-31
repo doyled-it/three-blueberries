@@ -20,7 +20,7 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     <h1>How every number is calculated</h1>
     <p class="hero__sub">
       The whole point is that you can check the arithmetic. Here it is, formula by formula, each with its source
-      and the code that runs it. Nothing here is proprietary: every line is an agency's published rule or plain algebra.
+      and the code that runs it. Every formula is plain algebra or an agency's published rule. Inputs marked as estimates are our own assumptions.
     </p>
   </header>
 
@@ -209,9 +209,9 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     <table class="method-table">
       <thead><tr><th>Down payment</th><th>First use</th><th>Subsequent use</th></tr></thead>
       <tbody>
-        <tr><td>0%</td><td>2.15%</td><td>3.30%</td></tr>
-        <tr><td>5–10%</td><td>1.50%</td><td>1.50%</td></tr>
-        <tr><td>10%+</td><td>1.25%</td><td>1.25%</td></tr>
+        <tr><td>Under 5%</td><td>2.15%</td><td>3.30%</td></tr>
+        <tr><td>5% to under 10%</td><td>1.50%</td><td>1.50%</td></tr>
+        <tr><td>10% or more</td><td>1.25%</td><td>1.25%</td></tr>
       </tbody>
     </table>
     <p class="source">
@@ -284,8 +284,9 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       double-count and hide the single most invisible cost in California new construction.
     </p>
     <p class="source">
-      California Constitution Article XIII A. County rates are hand-verified where we have them, and flagged as a
-      statewide fallback where we do not.
+      California Constitution Article XIII A. County rates are our own typical values (1.07% to 1.20% across the
+      counties we list, with local levies). We have not checked each one against the county's tax roll, and they are flagged as a statewide
+      fallback where we have no county figure.
       <a href="{{ site.repo.url }}/blob/main/lib/data/ca-property.ts">ca-property.ts</a>
     </p>
   </section>
@@ -573,7 +574,9 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     </p>
     <p>
       This is what makes the crash presets each county's own: "the shallowest of the 3 declines on record" is
-      derived, never written down, because 17 counties have one decline and 16 have three.
+      derived, never written down, because 17 counties have one decline and 16 have three. Some early-1980s declines in
+      the FHFA metro series come from single-quarter data spikes, so the counts and the earliest declines should be
+      read with that in mind.
       <a href="{{ site.repo.url }}/blob/main/lib/history.ts">history.ts</a>
     </p>
   </section>
@@ -596,7 +599,7 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       </mrow>
     </math>
     <p>
-      The surprising result, pinned by a test: because the lower assessed value follows you for as long as you
+      The surprising result, checked by a test at one crash depth and one rate (tests/history.test.ts): because the lower assessed value follows you for as long as you
       own, Prop 13 raises the crash size at which waiting finally beats buying now. Price is not payment, and a
       decline that arrives with rate relief is worth far less than the same decline at today's rate.
       <a href="{{ site.repo.url }}/blob/main/lib/history.ts">history.ts</a>
@@ -622,8 +625,8 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     </math>
     <p>
       The decomposition is asserted to sum to the total in the tests, so the three bars can never quietly stop
-      adding up. It also credits the earlier buyer with any refinance into the 2020–21 cheap-money window, if they
-      already owned when it opened.
+      adding up. It also credits any earlier buyer who bought before the cheapest month of the 2020–21 window with
+      a refinance at that month's lowest rate, at no cost.
       <a href="{{ site.repo.url }}/blob/main/lib/cohort.ts">cohort.ts</a>
     </p>
   </section>
@@ -652,7 +655,7 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     <p>
       A handful of declines is not enough to fit anything to, and the effective <math><mi>n</mi></math> is printed
       precisely so nobody quotes the inflated one. The forecaster built on this data is shipped
-      <em>failing its own pre-registered tests</em>, on purpose.
+      <em>failing the tests we wrote down before looking at the result</em>, on purpose.
       <a href="{{ site.repo.url }}/blob/main/lib/signals.ts">signals.ts</a>
     </p>
   </section>
@@ -665,8 +668,8 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       what a county pays and how many years of that pay a house costs is
       <math><mrow><mi>r</mi><mo>=</mo><mo>+</mo><mn>0.71</mn></mrow></math>; between pay and price outright it is
       <math><mrow><mi>r</mi><mo>=</mo><mo>+</mo><mn>0.91</mn></mrow></math>. The better a county pays, the worse its
-      housing multiple: the raise does not get you in, it gets bid away. Both are the same Pearson coefficient as
-      above, computed at render time and pinned by tests.
+      housing multiple. This is one year (2023 income data) across 58 counties, an association and not proof of
+      cause. Both are the same Pearson coefficient as above, computed at render time and pinned by tests.
       <a href="{{ site.repo.url }}/blob/main/lib/where-it-works.ts">where-it-works.ts</a>
     </p>
   </section>

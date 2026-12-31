@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { burdenSeries, crashSignals, leadingIndicators, worstTimeToBuy } from "../lib/signals.ts";
+import { burdenSeries, crashSignals, leadingIndicators, longMonth, worstTimeToBuy } from "../lib/signals.ts";
 import { crashPresets, findDrawdowns } from "../lib/history.ts";
-import { CA_MEDIAN_INCOME, NEW_HOME_SUPPLY } from "../lib/data/signals.ts";
+import { CA_MEDIAN_INCOME, MORTGAGE_DELINQUENCY, NEW_HOME_SUPPLY } from "../lib/data/signals.ts";
 import { CA_COUNTIES } from "../lib/data/ca-loan-limits.ts";
 
 test("the burden series is complete and plausible", () => {
@@ -181,10 +181,11 @@ test("preset copy never claims a decline count the county does not have", () => 
   }
 });
 
-test("the recession scenario cites a real published forecast rather than a round number", () => {
+test("the recession scenario is labelled a scenario and attributes its depth to no outside forecaster", () => {
   const r = crashPresets().find((p) => p.id === "recession")!;
-  assert.match(r.basis, /Moody's/);
-  assert.ok(r.depthPercent >= 15 && r.depthPercent <= 20, "should sit in the published 15-20% band");
+  assert.doesNotMatch(r.basis, /Moody|consensus|forecasters?\b/i, "no attribution we cannot cite");
+  assert.match(r.basis, /plausible bear case/i);
+  assert.ok(r.depthPercent >= 15 && r.depthPercent <= 20, "should sit in the 15-20% band");
 });
 
 // The basis used to quote "74 months, twice as long as 2006-09". San Diego's own
@@ -240,4 +241,39 @@ test("the decline implied by the 2009 trough is the same whatever the anchor", (
     return 1 - r.at2009Trough! / r.now!;
   };
   assert.ok(Math.abs(decline(600_000) - decline(1_800_000)) < 1e-9);
+});
+
+// The summary used to print "Valuation says stretched; credit says stable ...
+// argues for a grind, not a break" at every county, including 54 counties whose
+// payment-to-income sits more than 5% below its own peak.
+test("the signals summary follows the county's own data, not a fixed verdict", () => {
+  for (const county of CA_COUNTIES) {
+    const s = crashSignals(county);
+    const pay = s.readings.find((r) => r.key === "paymentToIncome")!;
+    const gap = pay.now! / pay.at2006Peak! - 1;
+    if (gap <= -0.05) {
+      assert.doesNotMatch(s.summary, /valuation (says stretched|is here)/i, `${county} is not stretched against its peak`);
+      assert.match(s.summary, /below its/i, `${county} should say valuation is below its peak`);
+    } else {
+      assert.match(s.summary, /valuation (says stretched|is here)|stretched/i, `${county} is at its peak level`);
+    }
+  }
+});
+
+test("the signals summary and delinquency reading carry the date of the delinquency data", () => {
+  const last = MORTGAGE_DELINQUENCY[MORTGAGE_DELINQUENCY.length - 1]![0];
+  const label = longMonth(last);
+  const s = crashSignals();
+  assert.ok(s.summary.includes(label), `summary should name ${label}`);
+  const delinq = s.readings.find((r) => r.key === "delinquency")!;
+  assert.ok(delinq.reading.includes(label), `delinquency reading should name ${label}`);
+});
+
+test("no hardcoded existing-home supply figure and no untested 'preceded declines' claim", () => {
+  const s = crashSignals();
+  const supply = s.readings.find((r) => r.key === "supply")!;
+  assert.doesNotMatch(supply.caveat ?? "", /4\.6 months/);
+  const pay = s.readings.find((r) => r.key === "paymentToIncome")!;
+  assert.doesNotMatch(pay.reading, /preceded/i);
+  assert.match(pay.reading, /not tested/i);
 });

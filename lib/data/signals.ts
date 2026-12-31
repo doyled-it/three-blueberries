@@ -686,7 +686,7 @@ export const MORTGAGE_DELINQUENCY: readonly SignalRow[] = [
   ["2026-01", 1.89],
 ];
 
-/** California unemployment rate, annual, percent. */
+/** California unemployment rate, monthly, percent. */
 export const CA_UNEMPLOYMENT: readonly SignalRow[] = [
   ["1976-01", 9.2],
   ["1976-02", 9.2],
