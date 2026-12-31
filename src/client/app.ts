@@ -67,7 +67,7 @@ import {
   statutoryRentCap,
 } from "../../lib/rent-vs-buy.ts";
 import { bridgeScenario } from "../../lib/scenario-bridge.ts";
-import { longDate, type LatestRate } from "../../lib/latest-rate.ts";
+import { longDate, recordPeriod, type LatestRate } from "../../lib/latest-rate.ts";
 import { recommend, raceInputFor, assumptionNote } from "../../lib/recommendation.ts";
 import {
   attachChartHover,
@@ -656,6 +656,10 @@ function renderHistory(county: CaCounty, anchorPrice: number): void {
     const [y, m] = p.month.split("-");
     return `${["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m)]} ${y}`;
   };
+
+  $("dataThrough").textContent =
+    `County price data here runs through ${recordPeriod(historyFor(county).stepMonths, status.month)}. ` +
+    `It has not been refreshed since, so newer figures may differ.`;
 
   $("history").innerHTML = `
     <div class="chart-block">

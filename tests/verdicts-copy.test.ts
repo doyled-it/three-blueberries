@@ -50,3 +50,8 @@ test("minor wording: lever, forecaster heading, calculators, rate ceiling", () =
   assert.doesNotMatch(app, /with room up to/);
   assert.doesNotMatch(index, /shows the whole\s+bill/);
 });
+
+test("I1: the history section opens by saying how far its county data runs", () => {
+  assert.match(index, /id="dataThrough"[\s\S]{0,200}id="history"/);
+  assert.match(app, /\$\("dataThrough"\)\.textContent/);
+});
