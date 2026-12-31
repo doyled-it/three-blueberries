@@ -27,7 +27,7 @@
 
 import type { ScenarioInput, ScenarioResult } from "./types.ts";
 import type { DecisionThresholds, SavingsRaceInput } from "./rent-vs-buy.ts";
-import { savingsRace } from "./rent-vs-buy.ts";
+import { savingsRace, LONG_RUN_WAGE_GROWTH } from "./rent-vs-buy.ts";
 
 /**
  * `no` means a gate fails that money cannot quickly fix.
@@ -95,7 +95,9 @@ const pct = (n: number, places = 1) => `${(n * 100).toFixed(places)}%`;
  */
 export function assumptionNote(race: SavingsRaceInput): string {
   const used = pct(race.savingsReturn);
-  const basis = `That assumes ${used} a year on your savings, with rent rising ${pct(race.rentGrowth ?? 0)} a year.`;
+  const basis =
+    `That assumes ${used} a year on your savings, what you save each month rising with wages ` +
+    `(${pct(race.wageGrowth ?? LONG_RUN_WAGE_GROWTH)} a year), and rent rising ${pct(race.rentGrowth ?? 0)} a year.`;
   if (race.savingsReturn <= CAUTIOUS_RETURN) return basis;
 
   const years = savingsRace(race).yearsToAfford;
@@ -170,9 +172,9 @@ export function recommend(
         `${money(savings.currentSavings)}, a gap of ${money(cashShort)}.`
     );
     const rentNote =
-      savings.rentGrowth > 0
-        ? ` And this counts your ${money(savings.currentRent)} rent rising ${pct(savings.rentGrowth)} a year, which eats into ` +
-          `your savings.`
+      savings.rentGrowth > LONG_RUN_WAGE_GROWTH
+        ? ` Your ${money(savings.currentRent)} rent rising ${pct(savings.rentGrowth)} a year is faster than wages, ` +
+          `which eats into what you can save.`
         : "";
     conditions.push(
       race.yearsToAfford === null

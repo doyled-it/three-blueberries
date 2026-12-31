@@ -459,7 +459,7 @@ export function savingsRace(input: SavingsRaceInput): SavingsRaceResult {
     // Only advance the saving rate when rent is being modelled at all. Without a
     // rent figure this is the old fixed-rate behaviour.
     if (input.currentRent !== undefined) {
-      monthlySavings = monthlySavings * (1 + wageGrowth) + (rent / 12) * (wageGrowth - rentGrowth);
+      monthlySavings = monthlySavings * (1 + wageGrowth) + rent * (wageGrowth - rentGrowth);
       monthlySavings = Math.max(0, monthlySavings);
       rent *= 1 + rentGrowth;
     }
@@ -478,7 +478,7 @@ export function savingsRace(input: SavingsRaceInput): SavingsRaceResult {
   // The saving side is credited with the same rent drag the loop uses, so the
   // headline "losing ground" verdict agrees with the year-by-year path.
   const rentDragAnnual =
-    input.currentRent !== undefined ? input.monthlySavings * 12 * wageGrowth + input.currentRent * (wageGrowth - rentGrowth) : 0;
+    input.currentRent !== undefined ? (input.monthlySavings * wageGrowth + input.currentRent * (wageGrowth - rentGrowth)) * 12 : 0;
   const savingsGrowBy = input.monthlySavings * 12 + input.currentSavings * input.savingsReturn + rentDragAnnual;
   const losingGround = targetGrowsBy > savingsGrowBy;
 

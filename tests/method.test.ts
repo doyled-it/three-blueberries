@@ -9,7 +9,7 @@ import fs from "node:fs";
 
 import { evaluateScenario } from "../lib/mortgage.ts";
 import { bridgeScenario } from "../lib/scenario-bridge.ts";
-import { atPrice, compareRentVsBuy, decide, savingsRace } from "../lib/rent-vs-buy.ts";
+import { atPrice, compareRentVsBuy, decide, savingsRace, LONG_RUN_WAGE_GROWTH } from "../lib/rent-vs-buy.ts";
 import { recommend, raceInputFor, CAUTIOUS_RETURN } from "../lib/recommendation.ts";
 import { fhaAnnualMipRate } from "../lib/data/programs.ts";
 import { saltCap, standardDeductionFor } from "../lib/data/federal-tax.ts";
@@ -169,4 +169,33 @@ test("E: a purchase dated 2027 uses the 2027 figures", () => {
   };
   assert.equal(at("2026-12-31"), 16_100);
   assert.equal(at("2027-01-01"), 16_600);
+});
+
+// --- F: the rent drag on saving is monthly rent against monthly saving -------
+
+test("F: a point of rent growth above wages takes 1% of a month's rent off next year's monthly saving", () => {
+  const w = LONG_RUN_WAGE_GROWTH;
+  const race = savingsRace({
+    targetPrice: 900_000,
+    downPaymentPercent: 0.2,
+    closingCostRate: 0.03,
+    currentSavings: 0,
+    monthlySavings: 2_000,
+    savingsReturn: 0,
+    homeAppreciation: 0.04,
+    currentRent: 3_000,
+    rentGrowth: w + 0.01,
+  });
+  // 2,000 x (1 + w) less 1% of $3,000, for twelve months.
+  const secondYear = 12 * (2_000 * (1 + w) - 30);
+  near(race.path[0]!.saved, 24_000, "first year");
+  near(race.path[1]!.saved - race.path[0]!.saved, secondYear, "second year");
+  near(race.savingsGrowBy, secondYear, "first-year rate of change");
+});
+
+test("F: the answer says rent eats into saving only when rent outruns wages", () => {
+  const at = (rentGrowth: number) => recommendation({ ...SAVINGS, rentGrowth }).rec;
+  assert.doesNotMatch(JSON.stringify(at(0.035)), /eats into/);
+  assert.match(JSON.stringify(at(0.06)), /rent rising 6\.0% a year is faster than wages[^"]*eats into/i);
+  assert.match(at(0.035).headline, /what you save each month rising with wages/);
 });
