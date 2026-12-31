@@ -1818,7 +1818,6 @@ function init(): void {
       renderWaiting(readInput());
     }
   });
-  $<HTMLInputElement>("waitRent").value = $<HTMLInputElement>("currentRent").value;
 
   for (const id of ["cohortYear", "crashDepth", "crashMonths", "crashRate", "waitRent"]) {
     $<HTMLInputElement>(id).addEventListener("input", () => {
@@ -1841,6 +1840,11 @@ function init(): void {
   // mark it touched so the live feed does not overwrite the shared value.
   if (applyScenarioFromUrl().has("rate")) {
     $<HTMLInputElement>("interestRate").dataset["touched"] = "1";
+  }
+  // Mirror the form's rent into the waiting panel only now, after a link has filled the form.
+  // Copying it earlier left a link's rent behind on the default $2,750.
+  if ($<HTMLInputElement>("waitRent").dataset["touched"] !== "1") {
+    $<HTMLInputElement>("waitRent").value = $<HTMLInputElement>("currentRent").value;
   }
   // A link pasted into this tab differs only after the #, which does not reload
   // the page by itself. replaceState never fires this.
