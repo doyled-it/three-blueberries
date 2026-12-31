@@ -289,6 +289,9 @@ test("no county's summary draws a conclusion the panel cannot test", () => {
   }
 });
 
+// The income series ends in 2024; a county whose prices stop earlier uses that year's income.
+const incomeYear = (summary: string) => Math.min(2024, Number(/\(as of \w+ (\d{4})\)/.exec(summary)![1]));
+
 test("every summary states the county's payment share, and judges it only above the site's threshold", () => {
   let above = 0;
   let below = 0;
@@ -297,7 +300,7 @@ test("every summary states the county's payment share, and judges it only above 
     const pay = readings.find((r) => r.key === "paymentToIncome")!;
     const share = pay.now! / 100;
     assert.ok(
-      summary.includes(`${Math.round(pay.now!)}% of California's median household income`),
+      summary.includes(`${Math.round(pay.now!)}% of California's median household income in ${incomeYear(summary)}.`),
       `${county}: ${summary}`
     );
     const stretched = pay.now! / pay.at2006Peak! - 1 > -0.05;

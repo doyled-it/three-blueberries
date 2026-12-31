@@ -473,6 +473,9 @@ export function crashSignals(
     ? `Valuation: payment-to-income is ${payGap > 0.05 ? "above" : "about at"} its ${peakYear} peak level, which counts as stretched (as of ${longMonth(nowMonth)}).`
     : `Valuation: payment-to-income is ${(-payGap * 100).toFixed(0)}% below its ${peakYear} peak, so it is not stretched against that peak (as of ${longMonth(nowMonth)}).`;
 
+  // The income series ends before the price series does, so name the year used.
+  const incomeYear = Math.min(Number(nowMonth.slice(0, 4)), Number(SIGNALS_INCOME_LAST_YEAR));
+
   const judgement =
     payNow > AFFORDABILITY_EFFORT
       ? ` That is above the ${AFFORDABILITY_EFFORT * 100}% rule of thumb this site uses for affordable` +
@@ -480,7 +483,7 @@ export function crashSignals(
       : "";
   const share =
     `Principal and interest on a typical ${county} County home with 20% down takes ` +
-    `${Math.round(payNow * 100)}% of California's median household income.${judgement}`;
+    `${Math.round(payNow * 100)}% of California's median household income in ${incomeYear}.${judgement}`;
 
   const delinqMonth = asOfMonth(MORTGAGE_DELINQUENCY, nowMonth);
   const credit =
