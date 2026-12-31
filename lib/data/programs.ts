@@ -267,7 +267,7 @@ export const DTI_CEILINGS: Record<
     typical: 0.41,
     max: 0.6,
     sourceIds: ["va-residual-income"],
-    note: "41% is a guideline, not a cap. VA has no hard DTI limit; it underwrites on residual income, and will approve well past 41% if enough is left over each month.",
+    note: "41% is a guideline, not a cap. VA has no hard DTI limit; it also tests residual income, the money left over each month.",
   },
 };
 

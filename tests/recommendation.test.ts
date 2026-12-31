@@ -702,7 +702,7 @@ test("3b-3: VA between 41% and 60% states the cited rule and keeps the guideline
       /Under 38 CFR 36\.4340, a loan over 41% may be approved with a written justification from the underwriter's supervisor, which is not required when residual income exceeds the guideline by at least 20%\./
     );
     assert.doesNotMatch(r.warnings.join("\n"), /Expect the lender|compensating/);
-    assert.doesNotMatch(q.notes.join("\n"), /carry an approval|sinks one/);
+    assert.doesNotMatch(q.notes.join("\n"), /carry an approval|sinks one|will approve/);
     assert.match(dtiCard(input, q).note, /The card below is the test that decides/);
   }
 });
