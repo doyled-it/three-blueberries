@@ -284,11 +284,11 @@ export function recommend(
     );
   } else {
     because.push(
-      `On debt-to-income alone the loan works: ${pct(q.backEndDti)} against ` +
-        (q.dtiIsGuideline
-          ? `VA's ${pct(q.dtiCeiling, 0)} guideline, and residual income clears by ` +
-            `${money((q.residualIncome?.available ?? 0) - (q.residualIncome?.required ?? 0))}/month.`
-          : `a ${pct(q.dtiCeiling, 0)} ceiling.`)
+      q.dtiIsGuideline
+        ? `VA's residual income test passes, clearing by ` +
+            `${money((q.residualIncome?.available ?? 0) - (q.residualIncome?.required ?? 0))}/month. ` +
+            `Debt-to-income is ${pct(q.backEndDti)} against VA's ${pct(q.dtiCeiling, 0)} guideline.`
+        : `On debt-to-income alone the loan works: ${pct(q.backEndDti)} against a ${pct(q.dtiCeiling, 0)} ceiling.`
     );
   }
   /** The headline when the ratio is over the page's ceiling: it leads, and the verdict never says No. */

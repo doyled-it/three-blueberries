@@ -720,3 +720,13 @@ test("3b-4: above the ceiling, warning and card give the same specific clause", 
     assert.doesNotMatch(card, /past the point where the verdict says No/);
   }
 });
+
+test("VA reason names residual income as the test that passed, not debt-to-income alone", () => {
+  const input = { ...BASE_INPUT, loanType: "va", downPayment: { kind: "percent", value: 0 }, household: { grossAnnualIncomes: [145_000], monthlyDebts: 0, size: 1 } } as ScenarioInput;
+  const { rec, result } = recFor(input);
+  const q = result.qualification;
+  assert.ok(q.residualIncome?.passes && q.backEndDti > 0.41, "need VA with residual passing and DTI over 41%");
+  const reason = rec.because.join("\n");
+  assert.doesNotMatch(reason, /On debt-to-income alone/);
+  assert.match(reason, /VA's residual income test passes, clearing by \$[\d,]+\/month\. Debt-to-income is [\d.]+% against VA's 41% guideline\./);
+});
