@@ -110,9 +110,9 @@ test("after 2027 the engine uses 2027 limits and warns that newer limits may exi
   assert.equal(r.loan.limitYear, 2027);
   assert.equal(r.loan.conformingLimit, 855_400);
   assert.equal(r.loan.newerLimitsMayExist, true);
-  assert.ok(r.warnings.some((x) => /newer limits may exist than the ones this page has/i.test(x)));
+  assert.ok(r.warnings.some((x) => /newer limits and tax figures may exist/i.test(x)));
   const inYear = evaluateScenario(scenario({ asOf: "2027-06-01" }));
-  assert.ok(!inYear.warnings.some((x) => /newer limits may exist/i.test(x)));
+  assert.ok(!inYear.warnings.some((x) => /newer limits/i.test(x)));
 });
 
 test("the static method page states the limits for both years and matches the data", async () => {

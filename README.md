@@ -32,7 +32,7 @@ actually buy it, should you, what happens if you wait for a crash, why everyone
 else seems to manage, and why it is this hard. It also ships a housing forecaster
 that does not work, displayed underneath its own track record, on purpose.
 
-Everything follows the county you pick, including fifty years of that county's own
+Everything follows the county you pick, including up to fifty years of that county's own
 price history. The sharpest thing it found: **the better a California county pays,
 the less affordable its housing** (r = +0.71, 2023 income data). The counties that
 pay the most are also the ones where a home costs the most multiples of income.

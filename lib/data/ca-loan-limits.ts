@@ -28,13 +28,6 @@ export const CONFORMING_CEILING_BY_YEAR: Record<LoanLimitYear, number> = {
   2027: 1283100,
 };
 
-/**
- * The 2026 baseline, unchanged. The FHA annual MIP size threshold in
- * lib/mortgage.ts still reads this one value; how that threshold is chosen is
- * being reviewed separately and was not touched when the year tables went in.
- */
-export const CONFORMING_BASELINE = 832750;
-
 export const CA_COUNTY_LOAN_LIMITS_BY_YEAR = {
   2026: {
     "Alameda": 1249125,

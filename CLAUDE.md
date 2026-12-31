@@ -196,8 +196,7 @@ reached. **If you can't write that sentence, don't ship the number.** The UI ren
   `scripts/fetch_fha_limits.py` (both from the agency announcements, never from memory), then run
   `npm run data:loan-limits` and `npm run data:fha-limits`. Each generator refuses to write unless
   its parse reconciles with those announced figures. Add the year's sources to `sources.ts`.
-  `CONFORMING_BASELINE` (the 2026 baseline) is deliberately not moved: the FHA annual MIP size
-  threshold reads it and that rule is reviewed separately.
+  The FHA annual MIP size threshold is its own constant, `FHA_MIP_LOAN_THRESHOLD`, not a loan limit.
 - **The supplemental tax bill warning fires on every scenario.** It is not modeled numerically
   because that requires the seller's old assessed value, which we don't have. Do not fake it.
 
@@ -421,9 +420,9 @@ Two related rules the bridge enforces:
 | ---------------------- | ------------------------------------ | ---------------------------------------------------- |
 | Conforming loan limits | FHFA county CSV, one per year        | `npm run data:loan-limits`, annually each November   |
 | Mortgage rates         | FRED `MORTGAGE30US` / `MORTGAGE15US` | live, KV-cached 12h                                  |
-| FHA MIP                | HUD Mortgagee Letter 2023-05         | still in force; threshold tracks conforming baseline |
+| FHA MIP                | HUD Mortgagee Letter 2023-05         | still in force; $726,200 threshold from HUD 4000.1 App. 1.0 |
 | VA funding fee         | va.gov                               | check annually                                       |
-| VA residual income     | VA Lender's Handbook M26-7 ch.4      | rarely changes                                       |
+| VA residual income     | 38 CFR 36.4340(e)                    | rarely changes                                       |
 | County tax rates       | hand-curated estimates               | flagged `estimate`; users should override            |
 | Insurance premium      | market survey                        | flagged `estimate`, STATEWIDE; volatile, warn loudly |
 | FAIR Plan by county    | cfpnet.com quarterly ZIP reports     | `npm run data:insurance`, quarterly                  |

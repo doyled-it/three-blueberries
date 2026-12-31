@@ -229,3 +229,40 @@ test("VA: the residual table cites the regulation that was read", () => {
   assert.match(source.url, /ecfr\.gov.*36\.4340/);
   assert.doesNotMatch(source.caveat ?? "", /could not open|search of VA/);
 });
+
+const read = (path: string) => fs.readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+// San Diego's FHA limit equals its conforming limit and is under the national
+// ceiling. The warning said "FHA is at its national ceiling" there.
+test("FHA: only a county at the national ceiling is told it is at the ceiling", () => {
+  const over = (county: ScenarioInput["county"], price: number) =>
+    evaluateScenario(input({ loanType: "fha", county, purchasePrice: price })).warnings.join(" ");
+  const sanDiego = over("San Diego", 1_400_000);
+  assert.match(sanDiego, /above FHA's \$1,104,000 limit/);
+  assert.doesNotMatch(sanDiego, /national ceiling/);
+  assert.match(over("San Francisco", 1_600_000), /national ceiling of \$1,249,125/);
+});
+
+test("after the last year on file, the warning covers the tax figures as well as the limits", () => {
+  const text = evaluateScenario(input({ asOf: "2028-01-01" })).warnings.join(" ");
+  assert.match(text, /newer limits and tax figures may exist/);
+});
+
+// A tab left open over New Year must not mix two years on one page.
+test("the page reads today's date once", () => {
+  const app = read("src/client/app.ts");
+  assert.equal((app.match(/localIsoDate\(/g) ?? []).length, 1);
+  assert.match(app, /^const TODAY = localIsoDate\(new Date\(\)\);$/m);
+});
+
+test("sentences the audit could not support are gone", () => {
+  const gone: Array<[string, RegExp]> = [
+    ["lib/data/sources.ts", /invisible on most listing sites|common in developments built after/],
+    ["lib/mortgage.ts", /Listing sites often|Verify it, L/],
+    ["src/method.njk", /most invisible cost/],
+    ["lib/county-scope.ts", /suppresses county-years/],
+    ["lib/history.ts", /what crashes prices is what makes the Fed cut/],
+    ["README.md", /including fifty years/],
+  ];
+  for (const [path, pattern] of gone) assert.doesNotMatch(read(path), pattern, path);
+});

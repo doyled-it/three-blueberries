@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { evaluateScenario } from "../lib/mortgage.ts";
-import { CONFORMING_BASELINE, conformingLimitFor as conformingLimitInYear } from "../lib/data/ca-loan-limits.ts";
+import { CONFORMING_BASELINE_BY_YEAR, conformingLimitFor as conformingLimitInYear } from "../lib/data/ca-loan-limits.ts";
 
 // These tests pin 2026 figures: ask for 2026 explicitly.
 const conformingLimitFor = (county: Parameters<typeof conformingLimitInYear>[0]) => conformingLimitInYear(county, 2026);
@@ -208,7 +208,7 @@ test("FHA MIP steps up for loans above the conforming baseline", () => {
       downPayment: { kind: "percent", value: 0.035 },
     })
   );
-  assert.ok(large.loan.baseLoanAmount > CONFORMING_BASELINE);
+  assert.ok(large.loan.baseLoanAmount > CONFORMING_BASELINE_BY_YEAR[2026]);
   const rateOf = (r: typeof small) => lineFor(r, "mortgageInsurance").annual / r.loan.totalLoanAmount;
   assert.ok(rateOf(large) > rateOf(small), "above-baseline FHA loans pay a higher annual MIP rate");
 });

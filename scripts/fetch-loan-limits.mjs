@@ -193,13 +193,6 @@ export const CONFORMING_CEILING_BY_YEAR: Record<LoanLimitYear, number> = {
 ${loaded.map((l) => `  ${l.year}: ${l.ceiling},`).join("\n")}
 };
 
-/**
- * The ${LEGACY_BASELINE_YEAR} baseline, unchanged. The FHA annual MIP size threshold in
- * lib/mortgage.ts still reads this one value; how that threshold is chosen is
- * being reviewed separately and was not touched when the year tables went in.
- */
-export const CONFORMING_BASELINE = ${legacy.baseline};
-
 export const CA_COUNTY_LOAN_LIMITS_BY_YEAR = {
 ${loaded
   .map(

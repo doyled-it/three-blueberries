@@ -343,7 +343,7 @@ export function evaluateWaiting(input: WaitScenarioInput): WaitScenarioResult {
   let verdict: string;
   if (monthlySaving <= 0) {
     verdict =
-      "Waiting loses. The rate you're assuming at the bottom cancels the price drop: you'd pay the same or more per month for the same house, after paying rent the whole time. That's the trap. Prices and rates usually move in opposite directions, because what crashes prices is what makes the Fed cut rates.";
+      "Waiting loses. The rate you're assuming at the bottom cancels the price drop: you'd pay the same or more per month for the same house, after paying rent the whole time. That's the trap. A lower price at a higher rate is not a cheaper house.";
   } else {
     // Count from NOW, not from the purchase, so this matches the chart's "waiting
     // has paid off" marker. That marker sits at the wait plus the rent-repayment,

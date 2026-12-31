@@ -62,6 +62,7 @@ test("the browser is told to load and contact nothing but this site", () => {
       .map(([name, ...values]) => [name!, values.join(" ")])
   );
   assert.equal(directives.get("default-src"), "'none'");
+  assert.equal(directives.get("frame-ancestors"), "'none'");
   assert.equal(directives.get("script-src"), "'self'", "inline and third-party scripts stay blocked");
   assert.equal(directives.get("connect-src"), "'self'");
   assert.equal(directives.get("font-src"), "'self'");

@@ -254,7 +254,7 @@ export const SOURCES = {
     asOf: "2026-12-31",
     kind: "estimate",
     caveat:
-      "A CFD special tax on top of your property tax, common in developments built after ~1982. Ranges from a few hundred to over $10,000/year and is invisible on most listing sites. It is per-parcel. The only reliable number comes from the title report or the county auditor.",
+      "A special tax on top of property tax, levied by a Community Facilities District under the Mello-Roos Act of 1982 and set parcel by parcel. Amounts differ widely. Get the figure from the title report or the county tax bill.",
   },
 
   "pmi-rate-bands": {

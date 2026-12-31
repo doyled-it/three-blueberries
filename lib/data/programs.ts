@@ -24,7 +24,7 @@ import type { SourceId } from "./sources.ts";
  * that really doubles is subsequent-use zero-down against subsequent-use at 5%
  * down, which is a statement about the deposit, not about repeat use.)
  *
- * A service-connected disability rating at ANY level waives this entirely,
+ * A compensable service-connected disability rating waives this entirely,
  * which is frequently worth five figures.
  */
 export const VA_FUNDING_FEE = {

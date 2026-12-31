@@ -83,6 +83,9 @@ import { applyScenarioFromUrl, scenarioInHash, writeScenarioToUrl } from "./perm
 import type { CaCounty } from "../../lib/data/ca-loan-limits.ts";
 import type { Confidence, LineItem, LoanType, ScenarioInput, ScenarioResult } from "../../lib/types.ts";
 
+// Read once, so a tab left open over New Year cannot mix two years on one page.
+const TODAY = localIsoDate(new Date());
+
 const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
 const pct = (n: number, places = 2) => (n * 100).toFixed(places) + "%";
 
@@ -163,7 +166,7 @@ function readInput(): ScenarioInput {
     county: $<HTMLSelectElement>("county").value as CaCounty,
     // The visitor's local day picks the year of loan limits, so the page is
     // right on both sides of 1 January without a redeploy.
-    asOf: localIsoDate(new Date()),
+    asOf: TODAY,
     claimHomeownersExemption: $<HTMLInputElement>("homeownersExemption").checked,
     propertyTaxRate: taxRatePercent === undefined ? undefined : taxRatePercent / 100,
     insuranceAnnual: optionalNum("insuranceAnnual"),

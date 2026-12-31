@@ -343,7 +343,7 @@ function buildLines(input: ScenarioInput, loan: LoanFacts, mi: MortgageInsurance
     basis:
       input.melloRoosAnnual > 0
         ? `${money(input.melloRoosAnnual)}/year in CFD special tax, as entered.`
-        : "Entered as zero. Verify it, Listing sites often leave CFDs out, and they are common in newer developments.",
+        : "Entered as zero. Verify it on the seller's property tax bill or the title report.",
     confidence: "user",
     sourceIds: ["mello-roos"],
     warning:
@@ -627,7 +627,9 @@ function buildWarnings(input: ScenarioInput, loan: LoanFacts, qualification: Qua
         (loan.fhaLimit < loan.conformingLimit
           ? `Note that FHA's limit here is ${money(loan.conformingLimit - loan.fhaLimit)} BELOW the ${money(loan.conformingLimit)} ` +
             `conforming limit, because the two agencies use different floors. A loan can clear conforming and fail FHA.`
-          : `FHA is at its national ceiling of ${money(loan.fhaCeiling)} here, which is the most it will insure anywhere.`) +
+          : loan.fhaLimit >= loan.fhaCeiling
+            ? `FHA is at its national ceiling of ${money(loan.fhaCeiling)} here, which is the most it will insure anywhere.`
+            : `The FHA and conforming limits are the same in this county.`) +
         (loan.nextYear && loan.baseLoanAmount <= loan.nextYear.fhaLimit
           ? ` On ${effectiveDateLabel(loan.nextYear.year)} the published FHA limit for ${input.county} County is ` +
             `${money(loan.nextYear.fhaLimit)}, and this loan would be within it.`
@@ -644,8 +646,8 @@ function buildWarnings(input: ScenarioInput, loan: LoanFacts, qualification: Qua
 
   if (loan.newerLimitsMayExist) {
     warnings.push(
-      `The loan limits here are the ${loan.limitYear} ones, the newest this page has. FHFA and HUD publish new limits each ` +
-        `November and December, so newer limits may exist than the ones this page has. Check FHFA and HUD before you rely on a limit.`
+      `The loan limits and federal tax figures here are the ${loan.limitYear} ones, the newest this page has. FHFA, HUD and ` +
+        `the IRS publish new figures each year, so newer limits and tax figures may exist. Check them before you rely on these.`
     );
   }
 
