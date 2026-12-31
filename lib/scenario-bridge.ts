@@ -83,6 +83,7 @@ export function bridgeScenario(
   // Tax figures change on 1 January, the same switch as the loan limits.
   const taxYear = limitYearFor(input.asOf).year;
 
+  const propertyTaxCharged = result.lines.find((l) => l.key === "propertyTax")?.annual ?? price * carryingRate;
   const base: SweepBase = {
     interestRate: input.interestRate,
     termYears: input.termYears,
@@ -98,7 +99,8 @@ export function bridgeScenario(
       grossIncome,
       status: filingStatusFor(incomes),
       year: taxYear,
-      propertyTax: price * carryingRate,
+      // What the cost breakdown charges, so the $7,000 homeowners' exemption comes off when claimed.
+      propertyTax: propertyTaxCharged,
     },
     ...(market.years ? { years: market.years } : {}),
   };
@@ -110,6 +112,7 @@ export function bridgeScenario(
     // The residual: insurance, HOA, Mello-Roos, and the fixed dollar effect of
     // the homeowners' exemption on the tax line.
     fixedMonthly: carrying - (price * carryingRate) / 12,
+    propertyTaxExemptionAnnual: Math.max(price * carryingRate - propertyTaxCharged, 0),
     mortgageInsuranceRate: totalLoan > 0 ? (mi * 12) / totalLoan : 0,
     mortgageInsuranceEndsMonth: mortgageInsuranceEndsMonth(input, result),
     financedFeeRate: baseLoan > 0 ? result.loan.financedUpfrontFee / baseLoan : 0,

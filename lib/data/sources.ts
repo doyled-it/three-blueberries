@@ -357,19 +357,53 @@ export const SOURCES = {
     effective: "2026-01-01",
     kind: "published",
     caveat:
-      "The newest California schedule the FTB has published, used for every purchase date. The page prints no publication date, so asOf is the day we read it. The 1% mental health services tax above $1,000,000 of taxable income is not modelled.",
+      "The newest California schedule the FTB has published, used for every purchase date. The page prints no publication date, so asOf is the day we read it. The 1% tax on taxable income over $1,000,000 is added on top of these schedules (see ftb-540-es-instructions).",
   },
 
-  "ftb-2025-form-540-booklet": {
-    id: "ftb-2025-form-540-booklet",
-    title: "2025 Form 540 booklet: California standard deduction",
+  "ftb-tax-news-2026-10": {
+    id: "ftb-tax-news-2026-10",
+    title: "FTB Tax News, October 2026: 2026 inflation adjustments, standard deduction",
+    publisher: "California Franchise Tax Board",
+    url: "https://www.ftb.ca.gov/about-ftb/newsroom/tax-news/2026/10.html",
+    asOf: "2026-10-01",
+    effective: "2026-01-01",
+    kind: "published",
+    caveat:
+      "$5,900 single and $11,800 married filing jointly for 2026, up from $5,706 and $11,412 (a 3.4% California CPI adjustment). The same notice says the full 2026 tables and exemption amounts would appear on FTB's site in late December. It does not give the itemised-deduction limitation thresholds.",
+  },
+
+  "ftb-2025-schedule-ca-instructions": {
+    id: "ftb-2025-schedule-ca-instructions",
+    title: "2025 Form 540 booklet, Schedule CA (540) instructions line 29: California itemised deduction limitation",
     publisher: "California Franchise Tax Board",
     url: "https://www.ftb.ca.gov/forms/2025/2025-540-booklet.pdf",
     asOf: "2026-12-31",
     effective: "2025-01-01",
     kind: "published",
     caveat:
-      "$5,706 single and $11,412 married filing jointly for 2025, the newest California standard deduction we could open. The 2026 booklet was not yet online when we read it, so the figure is a year old and slightly low, which slightly overstates the relief from owning.",
+      "Revenue and Taxation Code 17077. Above $252,203 of AGI single or $504,411 joint (2025), itemised deductions are cut by the lesser of 80% of them or 6% of the AGI over the threshold. FTB had not printed the 2026 thresholds when we looked (the 2026 Form 540-ES instructions still carry 2025 amounts, and no 2026 booklet is online), so the 2025 figures are used unindexed and labelled 2025.",
+  },
+
+  "ftb-540-es-instructions": {
+    id: "ftb-540-es-instructions",
+    title: "Form 540-ES instructions: Behavioral Health Services Tax worksheet",
+    publisher: "California Franchise Tax Board",
+    url: "https://www.ftb.ca.gov/forms/2026/2026-540-es-instructions.pdf",
+    asOf: "2026-12-31",
+    kind: "published",
+    caveat:
+      "Revenue and Taxation Code 17043: 1% of California taxable income over $1,000,000 (the worksheet's line B). The booklet is headed Form 540-ES Instructions 2025 and prints the 2026 estimated tax worksheet.",
+  },
+
+  "irc-68-itemized-limit": {
+    id: "irc-68-itemized-limit",
+    title: "26 U.S.C. 68: overall limitation on itemized deductions, as amended by Public Law 119-21 sec. 70111(a)",
+    publisher: "U.S. Code, via Cornell Legal Information Institute",
+    url: "https://www.law.cornell.edu/uscode/text/26/68",
+    asOf: "2025-07-04",
+    kind: "statutory",
+    caveat:
+      "From tax years beginning after 2025, itemised deductions are reduced by 2/37 of the lesser of those deductions or the taxable income (before this section, plus the deductions) above where the 37% bracket begins. The statute has no dollar threshold of its own.",
   },
 
   "ftb-pub-1001-2025": {

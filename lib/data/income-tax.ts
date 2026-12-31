@@ -9,6 +9,10 @@
  * Federal figures follow the same 1 January switch as the loan limits
  * (lib/limit-year.ts). California is the newest FTB schedule we could open, and
  * is labelled with its year wherever it is shown.
+ *
+ * Two limits take back deductions at high incomes: IRC 68 federally (2/37 of the
+ * lesser of the deductions or the income above the 37% bracket) and R&TC 17077 in
+ * California (the lesser of 80% of the deductions or 6% of AGI over a threshold).
  */
 
 import { STANDARD_DEDUCTION, saltCap, type TaxYear } from "./federal-tax.ts";
@@ -65,22 +69,54 @@ function california(starts: number[]): Bracket[] {
 }
 
 /**
- * California brackets, 2026 FTB Tax Rate Schedules X and Y. The 1% mental
- * health surcharge above $1,000,000 is left out.
+ * California brackets, 2026 FTB Tax Rate Schedules X and Y. The 1% Behavioral
+ * Health Services Tax on taxable income over $1,000,000 is added in californiaTax.
  */
 export const CALIFORNIA_BRACKETS: Record<FilingStatus, Bracket[]> = {
   single: california([0, 11_456, 27_157, 42_861, 59_498, 75_197, 384_109, 460_927, 768_213]),
   marriedFilingJointly: california([0, 22_912, 54_314, 85_722, 118_996, 150_394, 768_218, 921_854, 1_536_426]),
 };
 
-/**
- * California standard deduction. The newest figure we could open is the 2025
- * Form 540 booklet, line 18 chart: $5,706 single, $11,412 joint.
- */
+/** California standard deduction for 2026, FTB Tax News, October 2026: $5,900 single, $11,800 joint. */
 export const CALIFORNIA_STANDARD_DEDUCTION: Record<FilingStatus, number> = {
-  single: 5_706,
-  marriedFilingJointly: 11_412,
+  single: 5_900,
+  marriedFilingJointly: 11_800,
 };
+
+/**
+ * AGI above which California cuts itemised deductions (R&TC 17077). FTB had not
+ * printed the 2026 figures when we looked, so these are the 2025 ones from the
+ * 2025 Schedule CA (540) instructions, line 29. They are not indexed here.
+ */
+export const CALIFORNIA_ITEMISED_LIMIT_YEAR = 2025;
+export const CALIFORNIA_ITEMISED_LIMIT_AGI: Record<FilingStatus, number> = {
+  single: 252_203,
+  marriedFilingJointly: 504_411,
+};
+
+/** Behavioral Health Services Tax: 1% of California taxable income over $1,000,000. */
+const CALIFORNIA_SURCHARGE_FROM = 1_000_000;
+const CALIFORNIA_SURCHARGE_RATE = 0.01;
+
+/** California itemised deductions after R&TC 17077: less the lesser of 80% of them or 6% of AGI over the threshold. */
+export function californiaItemisedAfterLimit(itemised: number, agi: number, status: FilingStatus): number {
+  const excess = agi - CALIFORNIA_ITEMISED_LIMIT_AGI[status];
+  if (excess <= 0 || itemised <= 0) return itemised;
+  return itemised - Math.min(0.8 * itemised, 0.06 * excess);
+}
+
+/**
+ * Federal itemised deductions after IRC 68 as amended by Public Law 119-21 sec.
+ * 70111: less 2/37 of the lesser of the deductions or the taxable income, before
+ * the limit and with the deductions added back (that is AGI), above where the 37%
+ * bracket begins.
+ */
+export function federalItemisedAfterLimit(itemised: number, agi: number, status: FilingStatus, year: TaxYear): number {
+  if (itemised <= 0) return itemised;
+  const top = FEDERAL_BRACKETS[year][status][6]!.from;
+  const over = Math.max(agi - top, 0);
+  return itemised - (2 / 37) * Math.min(itemised, over);
+}
 
 /** FTB Publication 1001: California keeps the $1,000,000 acquisition debt limit; federal is $750,000. */
 export const FEDERAL_DEBT_LIMIT = 750_000;
@@ -91,7 +127,8 @@ export function federalTax(taxable: number, status: FilingStatus, year: TaxYear)
 }
 
 export function californiaTax(taxable: number, status: FilingStatus): number {
-  return taxOn(Math.max(taxable, 0), CALIFORNIA_BRACKETS[status]);
+  const t = Math.max(taxable, 0);
+  return taxOn(t, CALIFORNIA_BRACKETS[status]) + Math.max(t - CALIFORNIA_SURCHARGE_FROM, 0) * CALIFORNIA_SURCHARGE_RATE;
 }
 
 export interface OwnerTaxInput {
@@ -113,6 +150,8 @@ export interface OwnerTaxRelief {
   federalInterestDeducted: number;
   californiaInterestDeducted: number;
   federalSaltDeducted: number;
+  /** California itemised deductions once the 6% limit has taken its part. */
+  californiaItemisedAfterLimit: number;
   /** State income tax paid, once California's own relief is taken. */
   californiaTaxPaid: number;
 }
@@ -130,7 +169,7 @@ export function ownerTaxRelief(i: OwnerTaxInput): OwnerTaxRelief {
   const caInterest = mortgageInterest * share(CALIFORNIA_DEBT_LIMIT);
   const caStd = CALIFORNIA_STANDARD_DEDUCTION[status];
   const caWithout = californiaTax(grossIncome - caStd, status);
-  const caItemised = caInterest + propertyTax;
+  const caItemised = californiaItemisedAfterLimit(caInterest + propertyTax, grossIncome, status);
   const caWith = californiaTax(grossIncome - Math.max(caStd, caItemised), status);
 
   // Federal: interest, plus state income and property tax up to the SALT cap.
@@ -140,8 +179,9 @@ export function ownerTaxRelief(i: OwnerTaxInput): OwnerTaxRelief {
   const salt = Math.min(caWith + propertyTax, cap);
   // A renter at a high income itemises too, on state income tax alone, so the
   // house is only credited for what it adds to that.
-  const fedWithout = federalTax(grossIncome - Math.max(fedStd, Math.min(caWithout, cap)), status, year);
-  const fedWith = federalTax(grossIncome - Math.max(fedStd, fedInterest + salt), status, year);
+  const limited = (d: number) => federalItemisedAfterLimit(d, grossIncome, status, year);
+  const fedWithout = federalTax(grossIncome - Math.max(fedStd, limited(Math.min(caWithout, cap))), status, year);
+  const fedWith = federalTax(grossIncome - Math.max(fedStd, limited(fedInterest + salt)), status, year);
 
   const federalRelief = fedWithout - fedWith;
   const californiaRelief = caWithout - caWith;
@@ -152,6 +192,7 @@ export function ownerTaxRelief(i: OwnerTaxInput): OwnerTaxRelief {
     federalInterestDeducted: fedInterest,
     californiaInterestDeducted: caInterest,
     federalSaltDeducted: salt,
+    californiaItemisedAfterLimit: caItemised,
     californiaTaxPaid: caWith,
   };
 }

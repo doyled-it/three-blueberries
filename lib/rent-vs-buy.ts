@@ -535,6 +535,11 @@ export interface BreakevenPoint {
  * $500k house the property tax of a $1.2M one, which makes every price look
  * equally bad and hides the actual crossover.
  */
+/** The property tax that relief is worked from: what the cost breakdown charges. */
+export function relievedPropertyTax(price: number, costs: ScalingCosts): number {
+  return Math.max(price * costs.carryingRate - (costs.propertyTaxExemptionAnnual ?? 0), 0);
+}
+
 export interface ScalingCosts {
   /** Property tax plus anything else proportional to value, annual. */
   carryingRate: number;
@@ -542,6 +547,11 @@ export interface ScalingCosts {
   maintenanceRate: number;
   /** Costs that do NOT scale, such as an insurance floor or HOA, monthly. */
   fixedMonthly: number;
+  /**
+   * Annual property tax the homeowners' exemption removes, in dollars. Relief is
+   * worked from the tax the cost breakdown charges, so the exemption comes off.
+   */
+  propertyTaxExemptionAnnual?: number;
   /**
    * Annual mortgage insurance as a share of the loan, and when it stops.
    *
@@ -591,7 +601,7 @@ export function atPrice(
     // Mortgage insurance has to be charged here too. Omitting it let the price
     // sweep pass a house that the itemised panel failed, on the same screen.
     monthlyMortgageInsurance: ((costs.mortgageInsuranceRate ?? 0) * loan) / 12,
-    ...(base.tax ? { tax: { ...base.tax, propertyTax: price * costs.carryingRate } } : {}),
+    ...(base.tax ? { tax: { ...base.tax, propertyTax: relievedPropertyTax(price, costs) } } : {}),
     mortgageInsuranceEndsMonth: costs.mortgageInsuranceEndsMonth ?? null,
     ...(years ? { years } : {}),
   });
@@ -707,7 +717,7 @@ function scenarioAtPrice(
     monthlyCarryingCosts: (price * costs.carryingRate) / 12 + costs.fixedMonthly,
     monthlyMaintenance: (price * costs.maintenanceRate) / 12,
     monthlyMortgageInsurance: ((costs.mortgageInsuranceRate ?? 0) * loan) / 12,
-    ...(base.tax ? { tax: { ...base.tax, propertyTax: price * costs.carryingRate } } : {}),
+    ...(base.tax ? { tax: { ...base.tax, propertyTax: relievedPropertyTax(price, costs) } } : {}),
     mortgageInsuranceEndsMonth: costs.mortgageInsuranceEndsMonth ?? null,
   });
 }

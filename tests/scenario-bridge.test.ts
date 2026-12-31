@@ -212,3 +212,17 @@ test("REGRESSION: second-unit income reaches the sweeps, not only the verdict", 
   });
   assert.equal(d.priceNeeded, ceilingWith);
 });
+
+test("relief uses the property tax the cost breakdown charges, with the homeowners' exemption when claimed", () => {
+  for (const claim of [true, false]) {
+    const scenario = input({ claimHomeownersExemption: claim });
+    const result = evaluateScenario(scenario);
+    const bridge = bridgeScenario(scenario, result, MARKET);
+    const charged = result.lines.find((l) => l.key === "propertyTax")!.annual;
+    assert.ok(Math.abs((bridge.base.tax?.propertyTax ?? 0) - charged) < 0.01, `claim ${claim}: ${bridge.base.tax?.propertyTax} vs ${charged}`);
+    // The sweep at the user's own price agrees with the itemised panel to the dollar.
+    const swept = atPrice(bridge.base, bridge.costs, scenario.purchasePrice, bridge.downPercent, bridge.closingCostRate);
+    const itemised = compareRentVsBuy(bridge.itemised);
+    assert.ok(Math.abs(swept.firstYear.taxRelief - itemised.firstYear.taxRelief) < 1);
+  }
+});

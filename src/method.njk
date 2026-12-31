@@ -467,14 +467,20 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       <dt>California</dt><dd>the newest FTB rate schedule we could open (2026), the California standard deduction, interest on the first $1,000,000 of debt, and property tax. California allows no deduction for state income tax and has not adopted the SALT cap.</dd>
     </dl>
     <p>
+      <strong>High incomes.</strong> Two rules take deductions back, and both are applied. Federally, itemised
+      deductions fall by 2/37 of the lesser of the deductions or the income above where the 37% bracket begins
+      (26 U.S.C. §68 as amended by Public Law 119-21). In California they fall by the lesser of 80% of the deductions or 6% of adjusted
+      gross income over a threshold ($252,203 single, $504,411 joint). Those are the 2025 thresholds, the newest the
+      FTB has printed, and they are not indexed here. California's 1% tax on taxable income over $1,000,000 is
+      added to the tax on both sides.
+    </p>
+    <p>
       <strong>Left out, and which way each pushes the answer.</strong> Wages stand in for adjusted gross income, so
       pre-tax savings are ignored: a household that defers income pays less tax and gets less from owning, so relief
-      is slightly overstated. The federal 35% limit on itemised deductions for the top bracket and the 2/37
-      reduction are left out, which overstates relief for very high earners. California's limit on itemised deductions
-      for high incomes and its 1% surcharge above $1,000,000 are left out, which also overstate relief a little and
-      understate the tax paid. Brackets and income are held flat for the whole stay, though both really move. The
-      California standard deduction is the 2025 figure because the 2026 booklet was not yet published, which makes
-      the standard deduction a year old and slightly overstates relief.
+      is slightly overstated. California state disability insurance, which is deductible on the federal return, is
+      left out, which understates relief for households under the SALT cap by a few hundred dollars. Brackets and
+      income are held flat for the whole stay, though both really move. The property tax used is the one the cost
+      breakdown charges, including the $7,000 homeowners' exemption when you claim it.
     </p>
     <p class="source">
       Internal Revenue Code §163(h). Federal brackets and standard deduction:
@@ -483,7 +489,10 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       <a href="https://www.govinfo.gov/content/pkg/PLAW-119publ21/pdf/PLAW-119publ21.pdf">Public Law 119-21, section 70120</a>.
       California:
       <a href="https://www.ftb.ca.gov/forms/2026/2026-540-tax-rate-schedules.pdf">2026 rate schedules</a>,
-      <a href="https://www.ftb.ca.gov/forms/2025/2025-540-booklet.pdf">2025 Form 540 booklet</a> and
+      <a href="https://www.ftb.ca.gov/about-ftb/newsroom/tax-news/2026/10.html">FTB Tax News, October 2026</a> for the 2026 standard deduction,
+      <a href="https://www.ftb.ca.gov/forms/2025/2025-540-booklet.pdf">2025 Form 540 booklet</a> for the itemised limit,
+      <a href="https://www.ftb.ca.gov/forms/2026/2026-540-es-instructions.pdf">Form 540-ES instructions</a> for the 1% tax,
+      <a href="https://www.law.cornell.edu/uscode/text/26/68">26 U.S.C. §68</a> and
       <a href="https://www.ftb.ca.gov/forms/2025/2025-1001-publication.pdf">FTB Publication 1001</a>.
       The 2027 federal figures apply from 1 January 2027.
       <a href="{{ site.repo.url }}/blob/main/lib/data/income-tax.ts">income-tax.ts</a>

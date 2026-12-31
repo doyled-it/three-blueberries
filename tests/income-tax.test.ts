@@ -40,10 +40,10 @@ test("relief is the tax without the house minus the tax with it, not interest ti
     mortgageInterest: 47_000,
     propertyTax: 9_900,
   });
-  // California: itemised 47,000 + 9,900 = 56,900 against the 5,706 standard deduction.
+  // California: itemised 47,000 + 9,900 = 56,900 against the 5,900 standard deduction.
   // Taxable falls from 174,294 to 123,100. Tax: 3,310.88 + 9.3% of (123,100 - 75,197) = 7,765.86.
-  // Relief 12,526.90 - 7,765.86 = 4,761.
-  assert.equal(Math.round(r.california), 4_761);
+  // Relief 12,508.68 - 7,765.86 = 4,743 (174,100 taxed without the house, the 2026 standard deduction).
+  assert.equal(Math.round(r.california), 4_743);
   // Federal: state tax paid 7,766 plus property tax 9,900 = 17,666, under the 40,400 SALT cap.
   // Itemised 47,000 + 17,666 = 64,666 against 16,100. Taxable falls from 163,900 to 115,334.
   // Tax: 17,966 + 24% of (115,334 - 105,700) = 20,278. Relief 31,934 - 20,278 = 11,656.
@@ -80,8 +80,8 @@ test("California gives no deduction for state income tax", () => {
   const noHouseTax = ownerTaxRelief({
     grossIncome: 180_000, status: "single", year: 2026, loanAmount: 100_000, mortgageInterest: 6_000, propertyTax: 0,
   });
-  // 6,000 is above California's 5,706 standard deduction by 294, taxed at 9.3%: 27.
-  assert.equal(Math.round(noHouseTax.california), 27);
+  // 6,000 is above California's 5,900 standard deduction by 100, taxed at 9.3%: 9.
+  assert.equal(Math.round(noHouseTax.california), 9);
 });
 
 test("the federal SALT cap phases out at high incomes", () => {
@@ -113,4 +113,58 @@ test("a renter who already itemises on state income tax is not credited for it",
     grossIncome: 300_000, status: "single", year: 2026, loanAmount: 100_000, mortgageInterest: 6_000, propertyTax: 0,
   });
   assert.ok(r.federal < 6_000 * 0.35 + 1, `federal relief ${r.federal} is at most the top federal rate on the interest`);
+});
+
+// The six relief cases below come from an independent script that applies IRC 68 (as amended by
+// Public Law 119-21 sec. 70111) and the California limitation (R&TC 17077) without reading lib/.
+// California figures use the 2025 thresholds ($252,203 and $504,411), the newest FTB has printed.
+const HOUSE = { loanAmount: 720_000, mortgageInterest: 51_682.94, propertyTax: 10_269.5, year: 2026 as const };
+
+test("single $700,000: the federal 2/37 reduction and the California 6% limit both apply", () => {
+  const r = ownerTaxRelief({ ...HOUSE, grossIncome: 700_000, status: "single" });
+  assert.ok(Math.abs(r.federal - 15_678) < 5, `federal ${r.federal}`);
+  assert.ok(Math.abs(r.california - 3_356) < 100, `california ${r.california}`);
+});
+
+test("$2,000,000 house, $400,000 down, single $700,000", () => {
+  const r = ownerTaxRelief({
+    grossIncome: 700_000, status: "single", year: 2026, loanAmount: 1_600_000,
+    mortgageInterest: 114_850.97, propertyTax: 22_919.5,
+  });
+  // The script limits interest by the year's average balance; the page uses the starting balance,
+  // which moves the debt-limit share by half a percent. That is the whole $189 gap.
+  assert.ok(Math.abs(r.total - 23_637) < 250, `total ${r.total}`);
+});
+
+test("the default household is under both limits and unchanged by them", () => {
+  const r = ownerTaxRelief({ ...HOUSE, grossIncome: 180_000, status: "single" });
+  assert.ok(Math.abs(r.total - 17_968) < 100, `total ${r.total}`);
+});
+
+test("married $90,000 + $90,000 gets less relief than one earner on the same house", () => {
+  const r = ownerTaxRelief({ ...HOUSE, grossIncome: 180_000, status: "marriedFilingJointly" });
+  assert.ok(Math.abs(r.total - 11_662) < 100, `total ${r.total}`);
+});
+
+test("California's 1% tax on taxable income over $1,000,000 is charged", () => {
+  const base = californiaTax(1_000_000, "single");
+  assert.equal(Math.round(californiaTax(1_500_000, "single") - californiaTax(1_000_000, "single")), Math.round(500_000 * 0.123 + 500_000 * 0.01));
+  assert.ok(base > 0);
+});
+
+test("California's limit takes the lesser of 80% of itemised deductions or 6% of AGI over the threshold", () => {
+  // Single, AGI 400,000: 6% of (400,000 - 252,203) = 8,867.82, under 80% of 61,000 = 48,800.
+  const r = ownerTaxRelief({
+    grossIncome: 400_000, status: "single", year: 2026, loanAmount: 700_000, mortgageInterest: 45_000, propertyTax: 16_000,
+  });
+  const expected = californiaTax(400_000 - 5_900, "single") - californiaTax(400_000 - (61_000 - 8_867.82), "single");
+  assert.ok(Math.abs(r.california - expected) < 1, `california ${r.california} against ${expected}`);
+});
+
+test("at a very high AGI California's limit stops at 80% of the deductions", () => {
+  // AGI 2,000,000 single: 6% of the excess is 104,868, far over 80% of 20,000 = 16,000, so 4,000 is left.
+  const r = ownerTaxRelief({
+    grossIncome: 2_000_000, status: "single", year: 2026, loanAmount: 200_000, mortgageInterest: 10_000, propertyTax: 10_000,
+  });
+  assert.equal(r.californiaItemisedAfterLimit, 4_000);
 });
