@@ -69,16 +69,11 @@ test("signal readings carry both a 2006 and a 2009 comparison", () => {
   }
 });
 
-test("the dashboard is not one-sided. It carries both bearish and bullish reads", () => {
+test("the dashboard reads each signal against its own record, not as a direction", () => {
   const { readings } = crashSignals();
-  assert.ok(
-    readings.some((r) => r.lean === "bearish"),
-    "valuation signals are stretched and should say so"
-  );
-  assert.ok(
-    readings.some((r) => r.lean === "bullish"),
-    "credit and employment argue against a crash and must not be omitted"
-  );
+  const levels = new Set(readings.map((r) => r.level));
+  assert.ok(levels.size >= 2, "a dashboard whose every card reads the same is not reading anything");
+  for (const r of readings) assert.ok(["high", "typical", "low"].includes(r.level), r.key);
 });
 
 test("REGRESSION: the new-home supply signal ships its new-construction caveat", () => {
@@ -90,9 +85,9 @@ test("REGRESSION: the new-home supply signal ships its new-construction caveat",
   assert.match(supply.caveat, /existing-home supply/i);
 });
 
-test("delinquency is flagged bullish and far below its crisis level", () => {
+test("delinquency is far below its crisis level, and its level is read from its own record", () => {
   const d = crashSignals().readings.find((r) => r.key === "delinquency")!;
-  assert.equal(d.lean, "bullish");
+  assert.ok(["high", "typical", "low"].includes(d.level));
   assert.ok(d.now! < d.at2009Trough! / 2, "delinquency should be far below crisis levels");
 });
 
@@ -246,17 +241,13 @@ test("the decline implied by the 2009 trough is the same whatever the anchor", (
 // The summary used to print "Valuation says stretched; credit says stable ...
 // argues for a grind, not a break" at every county, including 54 counties whose
 // payment-to-income sits more than 5% below its own peak.
-test("the signals summary follows the county's own data, not a fixed verdict", () => {
+test("the signals summary gives the figure and the peak, and draws no stretched verdict", () => {
   for (const county of CA_COUNTIES) {
     const s = crashSignals(county);
     const pay = s.readings.find((r) => r.key === "paymentToIncome")!;
-    const gap = pay.now! / pay.at2006Peak! - 1;
-    if (gap <= -0.05) {
-      assert.doesNotMatch(s.summary, /valuation (says stretched|is here)/i, `${county} is not stretched against its peak`);
-      assert.match(s.summary, /below its/i, `${county} should say valuation is below its peak`);
-    } else {
-      assert.match(s.summary, /valuation (says stretched|is here)|stretched/i, `${county} is at its peak level`);
-    }
+    assert.doesNotMatch(s.summary, /stretched|valuation (says|is here)/i, county);
+    assert.ok(s.summary.includes(`was ${pay.now!.toFixed(1)}%`), `${county}: ${s.summary}`);
+    assert.ok(s.summary.includes(`against ${pay.at2006Peak!.toFixed(1)}% at its ${s.peakMonth.slice(0, 4)} peak`), county);
   }
 });
 
@@ -290,7 +281,7 @@ test("no county's summary draws a conclusion the panel cannot test", () => {
 });
 
 // The income series ends in 2024; a county whose prices stop earlier uses that year's income.
-const incomeYear = (summary: string) => Math.min(2024, Number(/\(as of \w+ (\d{4})\)/.exec(summary)![1]));
+const incomeYear = (summary: string) => Math.min(2024, Number(/Valuation: payment-to-income was [\d.]+% in \w+ (\d{4})/.exec(summary)![1]));
 
 test("every summary states the county's payment share, and judges it only above the site's threshold", () => {
   let above = 0;
@@ -303,7 +294,6 @@ test("every summary states the county's payment share, and judges it only above 
       summary.includes(`${Math.round(pay.now!)}% of California's median household income in ${incomeYear(summary)}.`),
       `${county}: ${summary}`
     );
-    const stretched = pay.now! / pay.at2006Peak! - 1 > -0.05;
     if (share > AFFORDABILITY_EFFORT) {
       above++;
       assert.match(summary, /above the 30% rule of thumb/, county);
@@ -311,35 +301,32 @@ test("every summary states the county's payment share, and judges it only above 
       below++;
       assert.doesNotMatch(summary, /rule of thumb|affordable/, county);
     }
-    assert.equal(/not the same as affordable/.test(summary), share > AFFORDABILITY_EFFORT && !stretched, county);
+    assert.doesNotMatch(summary, /not the same as affordable/, county);
   }
   assert.ok(above > 0 && below > 0, `both cases must exist: ${above} above, ${below} not`);
 });
 
-test("new-home supply is reported as a national, dated figure and only 'the other way' when it is", () => {
+test("new-home supply is reported as a national, dated figure, with no verdict attached", () => {
   let other = 0;
   let rest = 0;
   for (const county of CA_COUNTIES) {
     const { summary, readings, peakMonth } = crashSignals(county);
     const supply = readings.find((r) => r.key === "supply")!;
-    const pay = readings.find((r) => r.key === "paymentToIncome")!;
-    const stretched = pay.now! / pay.at2006Peak! - 1 > -0.05;
     const now = supply.now!.toFixed(1);
     const then = supply.at2006Peak!.toFixed(1);
     const year = peakMonth.slice(0, 4);
     assert.match(summary, /new-home supply/i, county);
     assert.match(summary, /eras are not directly comparable/, county);
+    assert.doesNotMatch(summary, /points the other way|also above/, county);
     if (supply.now! > supply.at2006Peak! * 1.05) {
       other++;
-      const lead = stretched ? "is also above its peak-year level" : "points the other way";
       assert.match(
         summary,
-        new RegExp(`National new-home supply ${lead}: ${now} months in [A-Z][a-z]+ \\d{4}, against ${then} at the ${year} peak`),
+        new RegExp(`National new-home supply is above its peak-year level: ${now} months in [A-Z][a-z]+ \\d{4}, against ${then} at the ${year} peak`),
         `${county}: ${summary}`
       );
     } else {
       rest++;
-      assert.doesNotMatch(summary, /points the other way|also above/, county);
       assert.match(
         summary,
         new RegExp(`National new-home supply was ${now} months in [A-Z][a-z]+ \\d{4}, (about level with|below) the ${then} at the ${year} peak`),

@@ -67,6 +67,7 @@ import {
   statutoryRentCap,
 } from "../../lib/rent-vs-buy.ts";
 import { bridgeScenario } from "../../lib/scenario-bridge.ts";
+import { longDate, type LatestRate } from "../../lib/latest-rate.ts";
 import { recommend, raceInputFor, assumptionNote } from "../../lib/recommendation.ts";
 import {
   attachChartHover,
@@ -112,6 +113,12 @@ const CONFIDENCE_LABEL: Record<Confidence, string> = {
 // Live rates
 // ---------------------------------------------------------------------------
 
+/**
+ * The newest Freddie Mac 30-year average, with its date. The affordability
+ * panels give a second figure at this rate. It is never the rate slider.
+ */
+let latestPublishedRate: LatestRate | null = null;
+
 async function loadRate(): Promise<void> {
   const note = $("rate-note");
   try {
@@ -124,6 +131,8 @@ async function loadRate(): Promise<void> {
       stale: boolean;
       source: { title: string; url: string; publisher: string };
     };
+
+    latestPublishedRate = { rate: data.thirtyYear, asOf: data.asOf };
 
     const input = $<HTMLInputElement>("interestRate");
     if (!input.dataset["touched"]) {
@@ -627,14 +636,14 @@ let lastHistoryAnchor: string | null = null;
 function renderHistory(county: CaCounty, anchorPrice: number): void {
   // Keyed on the anchor rather than a one-shot flag, so editing the price
   // actually redraws instead of leaving a stale chart on screen.
-  const key = `${county}:${anchorPrice}`;
+  const key = `${county}:${anchorPrice}:${latestPublishedRate ? latestPublishedRate.rate : ""}`;
   if (lastHistoryAnchor === key) return;
   lastHistoryAnchor = key;
 
   const series = buildSeries(county, anchorPrice, 0.2);
   const drops = findDrawdowns(10, county);
   const status = currentStatus(36, county);
-  const ctx = historicalContext(county);
+  const ctx = historicalContext(county, latestPublishedRate);
 
   const pricePoints: ChartPoint[] = series.map((p) => ({ month: p.month, value: p.price }));
   const paymentPoints: ChartPoint[] = series.map((p) => ({ month: p.month, value: p.payment }));
@@ -1235,7 +1244,7 @@ function renderBuyingPower(county: CaCounty): void {
   const inTodaysDollars = $<HTMLInputElement>("realDollars").checked;
 
   const series = buyingPowerSeries(county, undefined, inTodaysDollars);
-  const v = buyingPowerVerdict(county);
+  const v = buyingPowerVerdict(county, undefined, latestPublishedRate);
   const compact = (n: number) => (n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(1)}M` : `$${Math.round(n / 1000)}k`);
   const unit = inTodaysDollars ? " in today's money" : " in the money of the day";
 
@@ -1308,13 +1317,13 @@ function renderBuyingPower(county: CaCounty): void {
     <div class="stat stat--wide">
       <span class="stat__label">${stillWorks ? "The math still works here" : "The last month the math worked"}</span>
       <span class="stat__value">${
-        stillWorks ? "today" : v.lastAffordableMonth ? longMonth(v.lastAffordableMonth) : "never"
+        stillWorks ? `as of ${longMonth(v.latest.month)}` : v.lastAffordableMonth ? longMonth(v.lastAffordableMonth) : "never"
       }</span>
       <span class="stat__note">${v.blueberries}</span>
     </div>
     <div class="stat">
       <span class="stat__label">Years of income per home</span>
-      <span class="stat__value">${v.latest.yearsOfIncome.toFixed(1)}<span class="stat__unit"> today</span></span>
+      <span class="stat__value">${v.latest.yearsOfIncome.toFixed(1)}<span class="stat__unit"> in ${longMonth(v.latest.month)}</span></span>
       <span class="stat__note">It was ${v.first.yearsOfIncome.toFixed(1)} in ${v.first.month.slice(0, 4)}.</span>
     </div>
     <div class="stat">
@@ -1325,7 +1334,11 @@ function renderBuyingPower(county: CaCounty): void {
     <div class="stat">
       <span class="stat__label">Best it ever got</span>
       <span class="stat__value">${v.best.purchasingRatio.toFixed(2)}x<span class="stat__unit"> in ${longMonth(v.best.month)}</span></span>
-      <span class="stat__note">Worst was ${v.worst.purchasingRatio.toFixed(2)}x in ${longMonth(v.worst.month)}. Today: ${v.latest.purchasingRatio.toFixed(2)}x.</span>
+      <span class="stat__note">Worst was ${v.worst.purchasingRatio.toFixed(2)}x in ${longMonth(v.worst.month)}. In ${longMonth(v.latest.month)}, at ${(v.latest.rate * 100).toFixed(2)}%: ${v.latest.purchasingRatio.toFixed(2)}x.${
+        v.atLatestRate
+          ? ` At ${(v.atLatestRate.rate.rate * 100).toFixed(2)}% (Freddie Mac, ${longDate(v.atLatestRate.rate.asOf)}), an estimate: ${v.atLatestRate.purchasingRatio.toFixed(2)}x.`
+          : ""
+      }</span>
     </div>`;
 
   $("buyingPowerCaveat").textContent = buyingPowerCaveat(county);
@@ -1405,29 +1418,32 @@ const ordinal = (n: number): string => {
 };
 
 let lastSignalsCounty: CaCounty | null = null;
+let lastSignalsRateKey = "";
 
 function renderSignals(county: CaCounty): void {
   // Keyed on the county, like renderHistory. A one-shot flag froze these figures
   // at first paint while the charts above them redrew on every keystroke, and it
   // would now also mean changing county never changed the panel.
-  if (lastSignalsCounty === county) return;
+  const rateKey = latestPublishedRate ? `${latestPublishedRate.rate}@${latestPublishedRate.asOf}` : "";
+  if (lastSignalsCounty === county && lastSignalsRateKey === rateKey) return;
   lastSignalsCounty = county;
+  lastSignalsRateKey = rateKey;
 
-  const verdict = worstTimeToBuy(county);
+  const verdict = worstTimeToBuy(county, undefined, latestPublishedRate);
   $("worstTime").textContent = verdict.answer;
   $("worstTime").className = `verdict ${verdict.rank === 1 ? "verdict--no" : "verdict--yes"}`;
 
-  const { readings, summary, caveats, peakMonth, troughMonth } = crashSignals(county);
+  const { readings, summary, caveats, peakMonth, troughMonth } = crashSignals(county, undefined, latestPublishedRate);
   const fmt = (v: number | null, unit: string) =>
     v === null ? ", " : unit.startsWith("x") ? `${v.toFixed(1)}x` : `${v.toFixed(1)}${unit.startsWith("%") ? "%" : ""}`;
 
   $("signals").innerHTML = readings
     .map(
       (r) => `
-      <div class="signal signal--${r.lean}">
+      <div class="signal signal--${r.level}">
         <div class="signal__head">
           <span class="signal__label">${r.label}</span>
-          <span class="signal__lean">${r.lean === "bearish" ? "points down" : r.lean === "bullish" ? "points up" : "neutral"}</span>
+          <span class="signal__lean">${r.level} against its record</span>
         </div>
         <span class="signal__value">${fmt(r.now, r.unit)}<span class="signal__unit">${r.unit.replace(/^[x%]\s*/, " ")}</span></span>
         <div class="signal__compare">

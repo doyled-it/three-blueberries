@@ -345,8 +345,17 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       figure is a guideline, so for a VA loan the binding test is residual income, below, and the income figure is
       solved from that instead.
     </p>
+    <p>
+      The answer at the top tests FHA's entry rules before it looks at debt-to-income, because a low ratio does not
+      rescue a loan the program will not insure. A base loan above the county's FHA limit is a no. So is a deposit
+      under 3.5% of the price, a deposit under 10% at a credit score of 500 to 579 (the loan is capped at 90% of the
+      price), and any score under 500. For every loan type, a "yes" says only that debt-to-income is within the
+      ceiling. It does not say a lender will approve the loan. We did not source a lender minimum deposit or credit
+      score for conventional loans, so none is applied.
+    </p>
     <p class="source">
-      Fannie Mae Selling Guide B3-6-02; HUD Handbook 4000.1.
+      Fannie Mae Selling Guide B3-6-02; HUD Handbook 4000.1 (Update 18, last revised August 12, 2026): the 3.5%
+      minimum required investment, the 90% limit at scores of 500 to 579, and the 500 floor.
       <a href="{{ site.repo.url }}/blob/main/lib/mortgage.ts">mortgage.ts</a>
     </p>
   </section>
@@ -656,6 +665,18 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       A handful of declines is not enough to fit anything to, and the effective <math><mi>n</mi></math> is printed
       precisely so nobody quotes the inflated one. The forecaster built on this data is shipped
       <em>failing the tests we wrote down before looking at the result</em>, on purpose.
+    </p>
+    <p>
+      Three rules for how the affordability panels read the record, all our own choices and not published
+      thresholds. First, every figure is dated. The county records end at their last data period (March 2026 for most
+      counties), at that period's rate. Beside it each panel gives a second figure at the newest Freddie Mac weekly
+      average, with its date, holding price and income at their last known values. That second figure is an
+      estimate. It never uses the rate slider. Second, the opening of "Is this the worst time in history to buy?"
+      follows the share of the county's own record that was cheaper than the newest figure: "No, but close" at 85%
+      and up, "No" from 50%, "No, cheaper than usual" below 50%, and "Yes" only when it is the worst on record.
+      Third, each signal badge reads "high", "typical" or "low" against that series' own record, never up or down,
+      because a direction is a prediction this page has not tested. "High" is the top quarter of the record (75% of
+      readings or more were lower), "low" is the bottom quarter, and "typical" is between.
       <a href="{{ site.repo.url }}/blob/main/lib/signals.ts">signals.ts</a>
     </p>
   </section>

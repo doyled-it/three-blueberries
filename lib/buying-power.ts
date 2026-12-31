@@ -25,6 +25,7 @@ import type { CaCounty } from "./data/ca-loan-limits.ts";
 import { CA_MEDIAN_INCOME, CPI, CPI_LATEST, SIGNALS_INCOME_LAST_YEAR } from "./data/signals.ts";
 import { DEFAULT_ANCHOR_PRICE } from "./history.ts";
 import { longMonth } from "./signals.ts";
+import { LATEST_RATE_ESTIMATE, latestRateLabel, ratePct, type LatestRate } from "./latest-rate.ts";
 
 /** The share of gross income a household is assumed to put toward principal and interest. */
 export const AFFORDABILITY_EFFORT = 0.3;
@@ -167,13 +168,22 @@ export interface BuyingPowerVerdict {
   lastAffordableMonth: string | null;
   /** How much buying power has been lost since the start of the record, as a fraction. */
   powerLost: number;
-  /** Extra income needed today to restore the starting ratio. */
+  /** Income needed, at the last period's rate, to restore the starting ratio. */
   incomeNeededToday: number;
+  /**
+   * The last period's price and income at the latest published rate, an
+   * estimate. Null when no rate was given.
+   */
+  atLatestRate: { purchasingRatio: number; incomeNeeded: number; rate: LatestRate } | null;
   headline: string;
   blueberries: string;
 }
 
-export function buyingPowerVerdict(county: CaCounty = DEFAULT_COUNTY, anchorPrice?: number): BuyingPowerVerdict {
+export function buyingPowerVerdict(
+  county: CaCounty = DEFAULT_COUNTY,
+  anchorPrice?: number,
+  latestRate?: LatestRate | null
+): BuyingPowerVerdict {
   const { place } = historyFor(county);
   const series = buyingPowerSeries(county, anchorPrice);
   const first = series[0]!;
@@ -193,8 +203,25 @@ export function buyingPowerVerdict(county: CaCounty = DEFAULT_COUNTY, anchorPric
   // What income would restore the ratio the record opened with?
   const incomeNeededToday = (latest.income * first.purchasingRatio) / latest.purchasingRatio;
 
+  // Same price and income, the newer rate. Only the affordable line moves.
+  const atLatestRate = latestRate
+    ? (() => {
+        const affordable = affordablePriceAt((latest.income / 12) * AFFORDABILITY_EFFORT, latestRate.rate);
+        const ratio = affordable / latest.homePrice;
+        return {
+          purchasingRatio: ratio,
+          incomeNeeded: (latest.income * first.purchasingRatio) / ratio,
+          rate: latestRate,
+        };
+      })()
+    : null;
+
   const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
   const pct = (n: number) => `${(n * 100).toFixed(0)}%`;
+  const atRateClause = atLatestRate
+    ? ` At ${latestRateLabel(latestRate!)}, ${LATEST_RATE_ESTIMATE}, buying power would be ` +
+      `${atLatestRate.purchasingRatio.toFixed(2)}x and a household would need about ${money(atLatestRate.incomeNeeded)}.`
+    : "";
 
   return {
     first,
@@ -204,6 +231,7 @@ export function buyingPowerVerdict(county: CaCounty = DEFAULT_COUNTY, anchorPric
     lastAffordableMonth,
     powerLost,
     incomeNeededToday,
+    atLatestRate,
     // Buying power has NOT fallen everywhere. It is down 23% in San Diego and up
     // 27% in Fresno, and a headline that only knows how to say "gone" printed
     // "-27% gone" for half the state. Which way it went is the finding.
@@ -221,13 +249,13 @@ export function buyingPowerVerdict(county: CaCounty = DEFAULT_COUNTY, anchorPric
     blueberries:
       powerLost > 0
         ? `As of ${longMonth(latest.month)} that house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income. In ` +
-          `${first.month.slice(0, 4)} it cost ${first.yearsOfIncome.toFixed(1)} years. To buy it with ` +
-          `today's rate and the same price-to-income ratio your parents faced, a household would need to earn ${money(incomeNeededToday)} instead ` +
-          `of ${money(latest.income)}.`
+          `${first.month.slice(0, 4)} it cost ${first.yearsOfIncome.toFixed(1)} years. To have the same buying power as in ` +
+          `${first.month.slice(0, 4)} (${first.purchasingRatio.toFixed(2)}x) at ${longMonth(latest.month)}, ${ratePct(latest.rate)}, ` +
+          `a household would need to earn ${money(incomeNeededToday)} instead of ${money(latest.income)}.${atRateClause}`
         : `As of ${longMonth(latest.month)} that house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income, ` +
           `against ${first.yearsOfIncome.toFixed(1)} years in ${first.month.slice(0, 4)}. A typical California ` +
-          `income goes further here now than then, the opposite of the national story. What the people who live ` +
-          `here earn is a different number, and the panel below uses it.`,
+          `income goes further here than then, the opposite of the national story.${atRateClause} What the people ` +
+          `who live here earn is a different number, and the panel below uses it.`,
   };
 }
 

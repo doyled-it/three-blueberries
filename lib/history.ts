@@ -19,6 +19,7 @@ import { monthlyPayment } from "./amortization.ts";
 import { MORTGAGE_DELINQUENCY } from "./data/signals.ts";
 import { DEFAULT_COUNTY, historyFor, type CountyHistory, type HistoryRow } from "./data/history.ts";
 import type { CaCounty } from "./data/ca-loan-limits.ts";
+import { LATEST_RATE_ESTIMATE, latestRateLabel, type LatestRate } from "./latest-rate.ts";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
@@ -596,7 +597,7 @@ export function defaultCrashPreset(county: CaCounty = DEFAULT_COUNTY): CrashPres
  * than a forecast. Rendered directly into the UI so the caveats travel with the
  * numbers.
  */
-export function historicalContext(county: CaCounty = DEFAULT_COUNTY) {
+export function historicalContext(county: CaCounty = DEFAULT_COUNTY, latestRate?: LatestRate | null) {
   const { rows, stepMonths, place } = historyFor(county);
   const drops = findDrawdowns(10, county);
   const worst = drops.reduce((a, b) => (b.depthPercent < a.depthPercent ? b : a), drops[0]!);
@@ -611,13 +612,24 @@ export function historicalContext(county: CaCounty = DEFAULT_COUNTY) {
   let dearestPrice = series[0]!;
   for (const p of series) if (p.price > dearestPrice.price) dearestPrice = p;
   const dearestPayment = extremes.priciest;
+  // The record ends at its last data period. At the latest published rate the
+  // same house can cost more a month than any period on it, which is what the
+  // "dearest month to OWN" line has to say beside the record's own answer.
+  const lastPeriod = series[series.length - 1]!;
+  const atLatest = latestRate ? monthlyPayment(lastPeriod.price * 0.8, latestRate.rate, 30) : null;
+  const latestClause =
+    atLatest === null
+      ? ""
+      : ` At ${latestRateLabel(latestRate!)}, ${LATEST_RATE_ESTIMATE}, the latest typical house would cost ` +
+        `${money(atLatest)} a month, ${atLatest > dearestPayment.payment ? "above" : "below"} the record's dearest ` +
+        `${money(dearestPayment.payment)}.`;
   const priceNotPayment =
     dearestPrice.month === dearestPayment.month
       ? `Price is not payment. The rate decides as much as the sticker does, and a decline that arrives with rate cuts is worth far less than the same decline at today's rate.`
-      : `Price is not payment. ${place}'s dearest month to BUY was ${dearestPrice.month.slice(0, 4)} at ` +
-        `${money(dearestPrice.price)}, but its dearest month to OWN was ${dearestPayment.month.slice(0, 4)}: the same ` +
+      : `Price is not payment. ${place}'s dearest month to BUY in the record was ${dearestPrice.month.slice(0, 4)} at ` +
+        `${money(dearestPrice.price)}, but its dearest month to OWN in the record was ${dearestPayment.month.slice(0, 4)}: the same ` +
         `house at ${money(dearestPayment.price)} and ${(dearestPayment.rate * 100).toFixed(2)}%, not ` +
-        `${(dearestPrice.rate * 100).toFixed(2)}%. And recessions that push prices down are also when the Fed has tended to cut rates.`;
+        `${(dearestPrice.rate * 100).toFixed(2)}%.${latestClause} And recessions that push prices down are also when the Fed has tended to cut rates.`;
 
   const declineCaveat =
     drops.length === 1
