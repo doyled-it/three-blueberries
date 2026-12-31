@@ -149,7 +149,7 @@ export function incomeCard(q: Qualification): { annual: number; note: string } {
       note: `To get under the ${pct(q.dtiCeiling, 0)} debt-to-income ceiling this page assumes.`,
     };
   }
-  return { annual: q.incomeRequiredAnnual, note: `To stay at or under a ${pct(q.dtiCeiling, 0)} debt-to-income ratio.` };
+  return { annual: q.incomeToPassAnnual, note: `To stay at or under a ${pct(q.dtiCeiling, 0)} debt-to-income ratio.` };
 }
 
 /** The debt-to-income card: the same line and the same reading as the verdict, so they cannot disagree. */

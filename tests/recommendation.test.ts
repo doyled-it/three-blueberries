@@ -673,7 +673,7 @@ test("3b-2: the income card names the income the headline names", () => {
   assert.equal(incomeCard(over).annual, over.incomeToPassAnnual);
 
   const within = evaluateScenario(BASE_INPUT).qualification;
-  assert.equal(incomeCard(within).annual, within.incomeRequiredAnnual);
+  assert.equal(incomeCard(within).annual, within.incomeToPassAnnual);
   assert.match(incomeCard(within).note, /To stay at or under a 45% debt-to-income ratio\./);
   assert.equal(Math.round(within.incomeRequiredAnnual), 177_756);
 });
@@ -729,4 +729,19 @@ test("VA reason names residual income as the test that passed, not debt-to-incom
   const reason = rec.because.join("\n");
   assert.doesNotMatch(reason, /On debt-to-income alone/);
   assert.match(reason, /VA's residual income test passes, clearing by \$[\d,]+\/month\. Debt-to-income is [\d.]+% against VA's 41% guideline\./);
+});
+
+// ---------------------------------------------------------------------------
+// Fix round 4: rounding and wording.
+// ---------------------------------------------------------------------------
+
+test("4-1: every income the card names is rounded up and passes when typed back", () => {
+  assert.equal(incomeCard(evaluateScenario(BASE_INPUT).qualification).annual, 177_757);
+  for (const loanType of ["conventional", "fha", "va", "jumbo"] as const) {
+    const input = { ...BASE_INPUT, loanType } as ScenarioInput;
+    const named = incomeCard(evaluateScenario(input).qualification).annual;
+    assert.ok(Number.isInteger(named), `${loanType}: ${named}`);
+    const typed = evaluateScenario({ ...input, household: { ...input.household, grossAnnualIncomes: [named] } });
+    assert.ok(typed.qualification.passesDti, `${loanType}: ${named} does not pass`);
+  }
 });
