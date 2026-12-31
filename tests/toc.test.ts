@@ -39,6 +39,16 @@ test("REGRESSION: every heading has a short label, so the rail never shows a ful
   }
 });
 
+test("REGRESSION: no short label is left behind by a renamed heading", () => {
+  // "Things nobody tells you" was renamed and its label was not, so the new
+  // heading fell back to its full text and the old key stayed here, unused.
+  const slugs = new Set(["scenario", ...headings.map(slugify)]);
+  const table = toc.slice(toc.indexOf("SHORT_LABELS"), toc.indexOf("function slugify"));
+  for (const [, key] of table.matchAll(/^\s*"?([\w-]+)"?: "/gm)) {
+    assert.ok(slugs.has(key!), `short label "${key}" matches no heading on the page`);
+  }
+});
+
 test("short labels stay short enough for the rail", () => {
   const labels = [...toc.matchAll(/"[\w-]+": "([^"]+)"/g)].map((m) => m[1]!);
   assert.ok(labels.length >= 6);
@@ -64,6 +74,14 @@ test("the mobile bar is accessible: it is a button with expanded state", () => {
   assert.match(toc, /aria-controls/);
   assert.match(toc, /aria-label="Sections"/);
   assert.match(toc, /aria-current/);
+});
+
+test("choosing a section keeps a scenario link in the address bar", () => {
+  // The scenario lives in the fragment, and following an in-page link replaces
+  // the fragment. Scrolling by hand is what keeps a reload from losing it.
+  assert.match(toc, /scenarioInHash/);
+  assert.match(toc, /preventDefault\(\)/);
+  assert.match(toc, /scrollIntoView/);
 });
 
 test("choosing a destination closes the mobile sheet", () => {
