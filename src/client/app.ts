@@ -78,7 +78,7 @@ import {
   type StackColumn,
 } from "./chart.ts";
 import { attachToc, buildToc, renderToc } from "./toc.ts";
-import { applyScenarioFromUrl, writeScenarioToUrl } from "./permalink.ts";
+import { applyScenarioFromUrl, scenarioInHash, writeScenarioToUrl } from "./permalink.ts";
 import type { CaCounty } from "../../lib/data/ca-loan-limits.ts";
 import type { Confidence, LineItem, LoanType, ScenarioInput, ScenarioResult } from "../../lib/types.ts";
 
@@ -1828,10 +1828,14 @@ function init(): void {
 
   // A shared URL fills the form before the first render. If it set the rate,
   // mark it touched so the live feed does not overwrite the shared value.
-  const fromLink = applyScenarioFromUrl();
-  if (fromLink && new URLSearchParams(location.search).has("rate")) {
+  if (applyScenarioFromUrl().has("rate")) {
     $<HTMLInputElement>("interestRate").dataset["touched"] = "1";
   }
+  // A link pasted into this tab differs only after the #, which does not reload
+  // the page by itself. replaceState never fires this.
+  window.addEventListener("hashchange", () => {
+    if (scenarioInHash(location.hash)) location.reload();
+  });
 
   const form = $<HTMLFormElement>("scenario");
   let urlTimer = 0;

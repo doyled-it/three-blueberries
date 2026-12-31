@@ -1,9 +1,11 @@
 /**
- * Scenario in the URL, so any setup is a link you can send or bookmark.
+ * Scenario in the URL fragment, so any setup is a link you can send or bookmark.
  *
- * This fits the project's ethos rather than fighting it: the state lives in the
- * URL, nothing is sent to a server, there is no account and no storage. Sharing
- * a link is the reader's own choice, and opening one fetches nothing.
+ * The part of a URL after the # is never sent to a server: the browser keeps it.
+ * The scenario used to travel in the query, which is sent, so opening a shared
+ * link delivered somebody's income, debts and savings to the host. Old links
+ * still work: the query is read once and moved after the #. It cannot be unsent,
+ * and the page says so.
  *
  * Only the CORE scenario travels: the house, the loan, and your finances. The
  * exploratory sliders in the analysis panels (appreciation, the crash model,
@@ -69,17 +71,53 @@ function snapshotDefaults(): Record<string, string> {
   return out;
 }
 
-/**
- * Apply a shared URL to the form, before the first render. Returns true if any
- * field was set, so the caller knows the rate field was user-supplied and the
- * live feed should not overwrite it.
- */
-export function applyScenarioFromUrl(): boolean {
-  defaults ??= snapshotDefaults();
-  const params = new URLSearchParams(location.search);
-  if ([...params.keys()].length === 0) return false;
+const KEYS = new Set(FIELDS.map((f) => f.key));
 
-  let applied = false;
+/** Whether a fragment is a scenario rather than a section anchor. */
+export function scenarioInHash(hash: string): boolean {
+  return [...new URLSearchParams(hash.slice(1)).keys()].some((k) => KEYS.has(k));
+}
+
+export interface ScenarioLocation {
+  /** The scenario fields the address carries, fragment winning over query. */
+  params: URLSearchParams;
+  /** True when any of them arrived in the query, as old links did. */
+  legacy: boolean;
+  /** The query with the scenario taken out of it. */
+  search: string;
+}
+
+export function readScenarioLocation(search: string, hash: string): ScenarioLocation {
+  const params = new URLSearchParams();
+  const rest = new URLSearchParams();
+  let legacy = false;
+  for (const [key, value] of new URLSearchParams(search)) {
+    if (KEYS.has(key)) {
+      params.set(key, value);
+      legacy = true;
+    } else {
+      rest.append(key, value);
+    }
+  }
+  for (const [key, value] of new URLSearchParams(hash.slice(1))) {
+    if (KEYS.has(key)) params.set(key, value);
+  }
+  const left = rest.toString();
+  return { params, legacy, search: left ? `?${left}` : "" };
+}
+
+/**
+ * Apply a shared URL to the form, before the first render. Returns the keys that
+ * were applied, so the caller knows whether the rate was supplied by the link
+ * and the live feed should leave it alone.
+ */
+export function applyScenarioFromUrl(): Set<string> {
+  defaults ??= snapshotDefaults();
+  const { params, legacy, search } = readScenarioLocation(location.search, location.hash);
+  // Get an old link's values out of the address bar before anything else runs.
+  if (legacy) history.replaceState(null, "", `${location.pathname}${search}#${params.toString()}`);
+
+  const applied = new Set<string>();
   for (const f of FIELDS) {
     if (!params.has(f.key)) continue;
     const node = el(f.id);
@@ -102,7 +140,7 @@ export function applyScenarioFromUrl(): boolean {
     } else {
       node.value = raw;
     }
-    applied = true;
+    applied.add(f.key);
   }
   return applied;
 }
@@ -125,7 +163,10 @@ export function writeScenarioToUrl(): void {
       params.set(f.key, current);
     }
   }
-  const qs = params.toString();
+  const fragment = params.toString();
+  const base = location.pathname + readScenarioLocation(location.search, "").search;
+  // Nothing to carry: leave a section anchor alone, drop a stale scenario.
+  const keep = scenarioInHash(location.hash) ? "" : location.hash;
   // replaceState, not pushState: typing should not fill the back button.
-  history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
+  history.replaceState(null, "", base + (fragment ? `#${fragment}` : keep));
 }
