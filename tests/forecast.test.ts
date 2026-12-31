@@ -9,7 +9,12 @@ import { horizonReports, verdict } from "../lib/forecast.ts";
 test("the headline counts the checks that failed, at every horizon", () => {
   for (const r of horizonReports()) {
     const v = verdict(r.horizon);
-    assert.match(v.headline, new RegExp(`fails ${v.failures.length} of ${v.criteria.length}`), `horizon ${r.horizon}`);
+    assert.match(
+      v.headline,
+      new RegExp(`fails ${v.failures.length} of the ${v.criteria.length} checks we fixed in advance`),
+      `horizon ${r.horizon}`
+    );
+    assert.match(v.headline, new RegExp(`It had to pass all ${v.criteria.length} to be trusted`), `horizon ${r.horizon}`);
     assert.match(v.headline, new RegExp(`${r.horizon}-month`), "names the horizon it is describing");
   }
 });
@@ -43,4 +48,13 @@ test("the headline does not claim all families were positive unless they were", 
   const r = horizonReports().find((x) => x.horizon === 24)!;
   const allPositive = r.preCrash.every((p) => p.predicted > 0);
   assert.equal(/all of them positive/.test(v.headline), allPositive && /spanned/.test(v.headline));
+});
+
+// At a horizon with no falling windows the text said it "cannot show what the
+// model missed" and then ended "they are exactly what it cannot see".
+test("the closing claim is made only where the model under-called the decline", () => {
+  for (const r of horizonReports()) {
+    const missed = r.classifier.preCrashProbability < r.classifier.preCrashActual;
+    assert.equal(/cannot see/.test(verdict(r.horizon).headline), missed, `horizon ${r.horizon}`);
+  }
 });

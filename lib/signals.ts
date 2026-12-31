@@ -28,6 +28,7 @@ import {
   type SignalRow,
 } from "./data/signals.ts";
 import { DEFAULT_ANCHOR_PRICE, SPIKE_CAVEAT, findDrawdowns } from "./history.ts";
+import { AFFORDABILITY_EFFORT } from "./buying-power.ts";
 
 const LONG_MONTHS = [
   "",
@@ -290,6 +291,8 @@ export function crashSignals(
         : `all ${declineCount} declines on record`;
 
   const nowMonth = latest.month;
+  const delinqSorted = MORTGAGE_DELINQUENCY.map((r) => r[1]).sort((a, b) => a - b);
+  const delinqMedian = delinqSorted[Math.floor(delinqSorted.length / 2)]!;
   const supplyNow = asOf(NEW_HOME_SUPPLY, nowMonth);
   const delinqNow = asOf(MORTGAGE_DELINQUENCY, nowMonth);
   const unempNow = asOf(CA_UNEMPLOYMENT, nowMonth);
@@ -407,14 +410,25 @@ export function crashSignals(
         const lower = delinqNow === null ? 0 : MORTGAGE_DELINQUENCY.filter((r) => r[1] < delinqNow).length;
         const share = MORTGAGE_DELINQUENCY.length ? lower / MORTGAGE_DELINQUENCY.length : 0;
         const peak = asOf(MORTGAGE_DELINQUENCY, PEAK_2006);
-        return (
-          `As of ${longMonth(asOfMonth(MORTGAGE_DELINQUENCY, nowMonth) ?? nowMonth)}, lower than ${((1 - share) * 100).toFixed(0)}% of the record` +
-          (peak !== null && delinqNow !== null && peak < delinqNow
-            ? `, though the ${peakYear} peak itself read lower still at ${peak.toFixed(2)}%. `
-            : `. `) +
-          `Still the strongest argument that this isn't 2008: a crash needs forced sellers, and this series does not ` +
-          `show them as of that date.`
-        );
+        const head =
+          `As of ${longMonth(asOfMonth(MORTGAGE_DELINQUENCY, nowMonth) ?? nowMonth)}, lower than ` +
+          `${((1 - share) * 100).toFixed(0)}% of the record`;
+        if (peak === null || delinqNow === null) return `${head}.`;
+        // Calm delinquency at the last peak was followed by a fall, so calm
+        // delinquency today cannot be offered as a reason it will not happen.
+        if (peak < delinqNow) {
+          return (
+            `${head}, though the ${peakYear} peak itself read lower still at ${peak.toFixed(2)}%. Prices fell after ` +
+            `that, so calm credit did not warn of the last decline.`
+          );
+        }
+        if (peak <= delinqMedian) {
+          return (
+            `${head}. It read ${peak.toFixed(2)}% at the ${peakYear} peak, no higher than the median of this series, ` +
+            `and prices fell anyway, so calm credit did not warn of the last decline.`
+          );
+        }
+        return `${head}. It was already ${peak.toFixed(2)}% at the ${peakYear} peak, above the median of this series.`;
       })(),
     },
     {
@@ -447,33 +461,51 @@ export function crashSignals(
     },
   ];
 
-  // Derived from this county's own numbers. It used to print "Valuation says
-  // stretched; credit says stable ... a grind, not a break" at every county,
-  // including the many whose payment-to-income sits well below its own peak.
+  // Readings only, each computed for this county. It used to print "Valuation
+  // says stretched; credit says stable ... a grind, not a break" everywhere,
+  // which is a forecast this panel has too few declines to test.
   const payNow = latest.paymentToIncome;
   const payPeak = at(PEAK_2006)?.paymentToIncome ?? 0;
   const payGap = payPeak > 0 ? payNow / payPeak - 1 : 0;
   const stretched = payGap > -0.05;
-  const delinqMonth = asOfMonth(MORTGAGE_DELINQUENCY, nowMonth);
-  const delinqSorted = MORTGAGE_DELINQUENCY.map((r) => r[1]).sort((a, b) => a - b);
-  const delinqMedian = delinqSorted[Math.floor(delinqSorted.length / 2)]!;
-  const calm = delinqNow !== null && delinqNow <= delinqMedian;
-  const valuationClause = stretched
+
+  const valuation = stretched
     ? `Valuation: payment-to-income is ${payGap > 0.05 ? "above" : "about at"} its ${peakYear} peak level, which counts as stretched (as of ${longMonth(nowMonth)}).`
     : `Valuation: payment-to-income is ${(-payGap * 100).toFixed(0)}% below its ${peakYear} peak, so it is not stretched against that peak (as of ${longMonth(nowMonth)}).`;
-  const creditClause =
+
+  const judgement =
+    payNow > AFFORDABILITY_EFFORT
+      ? ` That is above the ${AFFORDABILITY_EFFORT * 100}% rule of thumb this site uses for affordable` +
+        (stretched ? "." : `, so below the ${peakYear} peak is not the same as affordable.`)
+      : "";
+  const share =
+    `Principal and interest on a typical ${county} County home with 20% down takes ` +
+    `${Math.round(payNow * 100)}% of California's median household income.${judgement}`;
+
+  const delinqMonth = asOfMonth(MORTGAGE_DELINQUENCY, nowMonth);
+  const credit =
     delinqNow === null || delinqMonth === null
       ? `Credit: no delinquency reading is available.`
-      : `Credit: national mortgage delinquency was ${delinqNow.toFixed(2)}% in ${longMonth(delinqMonth)}, ${calm ? "at or below" : "above"} the median of this series (${delinqMedian.toFixed(2)}%).`;
-  const verdict =
-    stretched && calm
-      ? `The valuation signal is present and the credit signal is not, which points to a grind rather than a break if nothing else changes. A recession would supply the missing trigger.`
-      : stretched
-        ? `Both the valuation and credit signals are present.`
-        : calm
-          ? `Neither signal is present against ${peakYear}.`
-          : `Credit is weaker than usual while valuation is not stretched against ${peakYear}.`;
-  const summary = `${valuationClause} ${creditClause} ${verdict}`;
+      : `Credit: national mortgage delinquency was ${delinqNow.toFixed(2)}% in ${longMonth(delinqMonth)}, ` +
+        `${delinqNow <= delinqMedian ? "at or below" : "above"} the median of this series (${delinqMedian.toFixed(2)}%).`;
+
+  const supplyMonth = asOfMonth(NEW_HOME_SUPPLY, nowMonth);
+  const supplyThen = asOf(NEW_HOME_SUPPLY, PEAK_2006);
+  let supply = "";
+  if (supplyNow !== null && supplyMonth !== null && supplyThen !== null) {
+    const reading = `${supplyNow.toFixed(1)} months in ${longMonth(supplyMonth)}`;
+    const then = `${supplyThen.toFixed(1)} at the ${peakYear} peak`;
+    if (supplyNow > supplyThen * 1.05) {
+      const lead = stretched ? "is also above its peak-year level" : "points the other way";
+      supply = `National new-home supply ${lead}: ${reading}, against ${then}`;
+    } else {
+      const lead = supplyNow < supplyThen * 0.95 ? "below" : "about level with";
+      supply = `National new-home supply was ${reading}, ${lead} the ${then}`;
+    }
+    supply += " (new homes only, and eras are not directly comparable).";
+  }
+
+  const summary = [valuation, share, credit, supply].filter(Boolean).join(" ");
 
   return {
     readings,

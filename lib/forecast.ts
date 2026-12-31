@@ -208,8 +208,8 @@ export function verdict(horizon = 24): Verdict {
     headline:
       failures.length === 0
         ? "This model clears every check we fixed in advance. Treat it as weak evidence, not a prophecy."
-        : `At the ${horizon}-month horizon the model fails ${failures.length} of ${criteria.length} of the checks we ` +
-          `fixed in advance. Going into the 2008 decline, trained only on data available at the time, the ` +
+        : `At the ${horizon}-month horizon the model fails ${failures.length} of the ${criteria.length} checks we ` +
+          `fixed in advance. It had to pass all ${criteria.length} to be trusted. Going into the 2008 decline, trained only on data available at the time, the ` +
           `best-scoring family predicted ` +
           `${bestPreCrash ? `${(bestPreCrash.predicted * 100).toFixed(0)}% growth` : "growth"}` +
           (spread && spread.high - spread.low > 0.01
@@ -221,7 +221,9 @@ export function verdict(horizon = 24): Verdict {
               `${Math.abs(DRAWDOWN_THRESHOLD * 100)}% or more. `
             : `None of those windows at this horizon went on to fall ${Math.abs(DRAWDOWN_THRESHOLD * 100)}% or more, ` +
               `so this horizon cannot show what the model missed. `) +
-          `Turning points are exactly what you would want a forecaster for, and they are exactly what it cannot see.`,
+          (r.classifier.preCrashProbability < r.classifier.preCrashActual
+            ? `Turning points are exactly what you would want a forecaster for, and they are exactly what it cannot see.`
+            : ""),
   };
 }
 
