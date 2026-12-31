@@ -27,7 +27,7 @@ import {
   SIGNALS_INCOME_LAST_YEAR,
   type SignalRow,
 } from "./data/signals.ts";
-import { DEFAULT_ANCHOR_PRICE, findDrawdowns } from "./history.ts";
+import { DEFAULT_ANCHOR_PRICE, SPIKE_CAVEAT, findDrawdowns } from "./history.ts";
 
 const LONG_MONTHS = [
   "",
@@ -493,6 +493,7 @@ export function crashSignals(
       "Supply and delinquency are national; unemployment and income are STATEWIDE California, not your county. Income is annual, ending " +
         SIGNALS_INCOME_LAST_YEAR +
         ", carried forward after that, which OVERSTATES the burden since incomes kept rising.",
+      SPIKE_CAVEAT,
       "Every indicator here is backward-looking. Markets turn on what has not happened yet.",
     ],
   };
