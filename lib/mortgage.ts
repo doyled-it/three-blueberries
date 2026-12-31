@@ -305,7 +305,7 @@ function buildLines(input: ScenarioInput, loan: LoanFacts, mi: MortgageInsurance
       sourceIds: mi.sourceIds,
       warning:
         input.loanType === "fha" && mi.endsAfterMonths === null
-          ? "This never goes away, over 30 years it's the largest avoidable cost of an FHA loan."
+          ? "This runs for the whole loan. You can end it only by refinancing or paying the loan off; 10% down would have ended it after 11 years."
           : undefined,
     });
   } else if (input.loanType === "va") {
@@ -343,12 +343,12 @@ function buildLines(input: ScenarioInput, loan: LoanFacts, mi: MortgageInsurance
     basis:
       input.melloRoosAnnual > 0
         ? `${money(input.melloRoosAnnual)}/year in CFD special tax, as entered.`
-        : "Entered as zero. Verify it, CFDs don't show on listing sites and are common in anything built after ~1982.",
+        : "Entered as zero. Verify it, Listing sites often leave CFDs out, and they are common in newer developments.",
     confidence: "user",
     sourceIds: ["mello-roos"],
     warning:
       input.melloRoosAnnual === 0
-        ? "Unverified. Mello-Roos runs from a few hundred to $10,000+/year and is invisible on Zillow. The title report has the real number."
+        ? "Unverified. Mello-Roos can run to thousands of dollars a year and is often left off listings. The title report has the real number."
         : undefined,
   });
 
@@ -407,7 +407,7 @@ function computeCashToClose(input: ScenarioInput, loan: LoanFacts, lines: LineIt
       basis: `Estimated at ${pct(DEFAULT_CLOSING_COST_RATE, 1)} of purchase price: lender fees, appraisal, title, and the buyer's share of escrow.`,
       confidence: "estimated",
       sourceIds: ["ca-closing-costs"],
-      warning: "CA buyers typically land between 2% and 5%. Your Loan Estimate is the number that counts.",
+      warning: "A flat 2.5% estimate, not a quote. Your Loan Estimate is the number that counts.",
     },
     {
       key: "prepaidsAndImpounds",

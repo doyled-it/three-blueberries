@@ -11,9 +11,9 @@ Live at **[blueberries.doyled-it.com](https://blueberries.doyled-it.com)**.
 ## The idea
 
 Every mortgage calculator on the internet is a lead-capture form built by someone
-who wants to sell you a loan, and all of them leave things out: Mello-Roos, the
+who wants to sell you a loan, and many of them leave things out: Mello-Roos, the
 supplemental tax bill, what insurance actually costs in California now, the fact
-that FHA mortgage insurance never goes away, the difference between what a lender
+that FHA mortgage insurance can last the whole loan, the difference between what a lender
 counts and what actually leaves your bank account.
 
 So the engine returns **two totals**, and the gap between them is the product:

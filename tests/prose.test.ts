@@ -18,6 +18,7 @@
  * cheap and the right response to finding a new failure mode.
  */
 
+import { SP500_DECADE } from "../lib/rent-vs-buy.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -140,8 +141,10 @@ test("no rendered sentence names a year the county's own data cannot justify", (
   for (const county of CA_COUNTIES) {
     const allowed = yearsTheDataSupports(county);
     for (const item of proseFor(county)) {
+      // The last-decade basis also quotes the S&P, whose window is not county data.
+      const stockYears = item.path.includes("[last-decade].basis") ? [String(SP500_DECADE.from), String(SP500_DECADE.to)] : [];
       for (const year of item.text.match(YEAR_PATTERN) ?? []) {
-        if (allowed.has(year)) continue;
+        if (allowed.has(year) || stockYears.includes(year)) continue;
         failures.push(`${county} ${item.path}: names ${year}\n      "${excerpt(item.text, year)}"`);
       }
     }

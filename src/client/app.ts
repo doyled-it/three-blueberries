@@ -587,14 +587,14 @@ function renderCohort(input: ScenarioInput): void {
       <span class="stat__value">${money(c.prop13Advantage)}<span class="stat__unit">/mo</span></span>
       <span class="stat__note">
         They're assessed at ${money(c.assessedValueNow)}, their ${year} price grown 2%/year. You'd be assessed at
-        ${money(c.yourAssessedValue)}. This gap never closes; it widens.
+        ${money(c.yourAssessedValue)}. This gap keeps growing for as long as prices rise faster than 2% a year.
       </span>
     </div>`;
 
   $("cohortNotes").innerHTML = [
     `After ${c.yearsHeld.toFixed(0)} years they've captured ${money(c.equityGained)} in appreciation, which becomes the down payment on the next house. This is how repeat buyers outbid you. The median repeat buyer is 62 and arrives with equity, not salary.`,
     `A second income moves this more than anything you can control. Most buyers have one: 61% are married couples.`,
-    `Prop 13 is why the gap is permanent. Their assessed value can rise at most 2% a year whatever the house is worth; yours resets to what you pay, the day you pay it.`,
+    `Prop 13 is why the gap persists. Their assessed value can rise at most 2% a year whatever the house is worth; yours resets to what you pay, the day you pay it.`,
   ]
     .map((n) => `<li>${n}</li>`)
     .join("");
@@ -813,7 +813,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
       <span class="stat__label">Price to rent</span>
       <span class="stat__value">${Number.isFinite(priceToRent) ? priceToRent.toFixed(1) + "x" : "n/a"}<span class="stat__unit"> ${ratioVerdict.label}</span></span>
       <span class="stat__note">
-        The purchase price divided by a year of your rent. Under 15 favours buying, over 20 favours renting. Yours:
+        The purchase price divided by a year of your rent. A common rule of thumb: under 15 favours buying, over 20 favours renting. Yours:
         ${money(input.purchasePrice)} against ${money(rent)}/month.
         ${
           disagrees
@@ -1182,14 +1182,14 @@ function renderRentVsBuy(input: ScenarioInput): void {
   $("rentCapNote").textContent =
     `Where the blue line sits below the orange one, buying wins over your horizon. California caps annual rent ` +
     `increases at ${pct(statutoryRentCap(input.county), 1)} in ${input.county} County under AB 1482 ` +
-    `(5% plus the CPI for ${capRegion.label}, never above 10%), but that is a ceiling, not a forecast: most ` +
-    `sitting tenants see far less.`;
+    `(5% plus the CPI for ${capRegion.label}, never above 10%), for increases taking effect from 1 August 2026 to ` +
+    `31 July 2027. That is a ceiling, not a forecast.`;
   // Both conditions matter and both were once dropped: a single-family home is
   // only exempt if it is NOT corporate-owned AND the lease gave the required
   // notice. Load-bearing, so it is demoted behind the expandable, not cut.
   $("rentCapExemptions").textContent =
     `The exemptions are broad but conditional. A single-family home or condo is exempt only if it is not owned by ` +
-    `a corporation or REIT AND the lease carries the statutory exemption notice. New construction is exempt for ` +
+    `a corporation, a REIT or an LLC with a corporate member, AND the lease carries the statutory exemption notice. New construction is exempt for ` +
     `its first 15 years, a rolling window, not a fixed build date.`;
 
   // --- the savings treadmill ---

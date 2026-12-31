@@ -331,8 +331,8 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
   let verdict: string;
   if (!breakeven) {
     verdict =
-      `On these assumptions owning never catches up within ${years} years. That is what happens when the ` +
-      `investment return you are giving up is larger than the appreciation you are buying. Change either number and the answer moves.`;
+      `On these assumptions owning never catches up within ${years} years. That is mostly what happens when the ` +
+      `return you give up on the invested money is larger than the appreciation, after the interest, tax and selling costs of owning. Change either number and the answer moves.`;
   } else if (reclaim) {
     // Owning wins only a window, then renting reclaims the lead. This is the
     // case the old copy could not describe: it announced the year owning pulled
@@ -890,7 +890,7 @@ export function decide(args: {
           ? "Even free money does not rescue this price against this rent."
           : rateNeeded >= base.interestRate
             ? "Already there."
-            : `You would need rates ${((base.interestRate - rateNeeded) * 100).toFixed(2)} points lower. Refinancing is the one lever that works after you buy.`,
+            : `You would need rates ${((base.interestRate - rateNeeded) * 100).toFixed(2)} points lower. Refinancing is the one lever that works after you buy, though it costs money and only helps if rates fall.`,
     },
     {
       key: "price",
@@ -956,7 +956,7 @@ export function decide(args: {
     verdict =
       window.end !== null
         ? `On these assumptions this works only if you sell on time. Owning is ahead at year ${holdYears}, but its lead ` +
-          `closes at year ${window.end}: hold past then and renting is ahead again, because the money you did not sink ` +
+          `ends after year ${window.end - 1}: hold longer and renting is ahead again, because the money you did not sink ` +
           `into the house compounds faster than the house appreciates.`
         : `On these assumptions this works. Owning is ahead at year ${holdYears} and stays ahead, having pulled ` +
           `level in year ${breakevenYear}.`;
@@ -1119,6 +1119,14 @@ function annualisedAppreciation(county: CaCounty, years: number | null): number 
 }
 
 /**
+ * The S&P 500's compound annual return with dividends over ten calendar years,
+ * computed from the annual table Aswath Damodaran publishes at NYU Stern
+ * (https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/histretSP.html),
+ * read 31 December 2026.
+ */
+export const SP500_DECADE = { from: 2016, to: 2025, annualReturn: 0.147 } as const;
+
+/**
  * The three assumption sets, computed for the reader's county.
  *
  * Appreciation and investment return must come from the SAME period or the
@@ -1149,11 +1157,11 @@ export function assumptionSets(county: CaCounty = DEFAULT_COUNTY): AssumptionSet
       id: "last-decade",
       label: "Last decade",
       homeAppreciation: decade,
-      investmentReturn: 0.147,
+      investmentReturn: SP500_DECADE.annualReturn,
       rentGrowth: 0.05,
       basis:
-        `Both from the last ten years: ${county} housing at ${pct(decade)}, the S&P 500 at about 13.2% before ` +
-        `dividends and roughly 14.7% with them. ` +
+        `Ten years each: ${county} housing to early 2026 at ${pct(decade)}, and the S&P 500 with dividends from ${SP500_DECADE.from} to ` +
+        `${SP500_DECADE.to} at about ${pct(SP500_DECADE.annualReturn)} (Damodaran, NYU Stern). ` +
         // Butte ran 0.7% over the last decade, so "a strong decade for housing"
         // was printed under a number that was nothing of the kind.
         (decade >= 0.147
@@ -1190,6 +1198,6 @@ export const RENT_VS_BUY_DEFAULTS = DEFAULTS;
 export const RENT_VS_BUY_CAVEAT =
   "The softest number on the page: nudge appreciation, investment return or rent growth and the answer moves by " +
   "years, so read the sliders, not the verdict. It credits the mortgage interest deduction on the first $750,000 of " +
-  "debt, and escalates insurance and upkeep at Prop 13's 2% cap, which is generous: California insurance is rising " +
-  "far faster, so if anything it understates the cost of owning. And it cannot price security of tenure, which is " +
+  "debt, grows tax, insurance and HOA at 2% a year, " +
+  "which is probably low for California insurance, and grows upkeep with the home's value. And it cannot price security of tenure, which is " +
   "the thing renting never buys you.";

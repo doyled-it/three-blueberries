@@ -253,7 +253,7 @@ export const DTI_CEILINGS: Record<
     // so its Selling Guide has nothing to say about their ratios. This entry
     // used to cite it anyway.
     sourceIds: ["jumbo-lender-overlays"],
-    note: "Jumbo loans stay on the lender's own books, so they set their own rules. 43% is a common ceiling, Regulation Z's Qualified Mortgage threshold, with 6-12 months of reserves typical. No published agency number here.",
+    note: "Jumbo loans stay on the lender's own books, so they set their own rules. 43% is a common lender ceiling, no longer a Regulation Z limit, with 6-12 months of reserves typical. No published agency number here.",
   },
   fha: {
     typical: 0.45,

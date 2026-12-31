@@ -36,7 +36,7 @@ export type DownPayment = { kind: "percent"; value: number } | { kind: "amount";
 export interface VaOptions {
   /** First time using a VA loan? Subsequent use costs more with under 5% down. */
   firstUse: boolean;
-  /** A service-connected disability rating of any level waives the funding fee entirely. */
+  /** A compensable service-connected disability rating waives the funding fee. */
   disabilityExempt: boolean;
   /** Roll the funding fee into the loan (the default) or pay it in cash at close. */
   financeFundingFee: boolean;

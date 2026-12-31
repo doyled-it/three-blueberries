@@ -275,15 +275,15 @@ export function recommend(
   // worthIt: owning is ahead at the hold year. Clean yes only if the lead holds.
   if (end !== null) {
     because.push(
-      `Against renting it is ahead at year ${holdYears}, but only in a window: its lead closes at year ${end}. Sell on ` +
-        `time and you win; hold past then and renting is ahead again.`
+      `Against renting it is ahead at year ${holdYears}, but only in a window: its lead ends after year ${end - 1}. Sell by ` +
+      `then and you win; hold longer and renting is ahead again.`
     );
     conditions.push(`Selling by year ${end - 1}. Past that, renting pulls back ahead.`);
     return {
       answer: "yes",
       headline:
         `Yes, if you sell on time. You qualify, the cash is there, and owning is ahead at year ${holdYears}, but its ` +
-        `lead over renting closes at year ${end}.`,
+        `lead over renting ends after year ${end - 1}.`,
       because,
       conditions,
       caveats: caveatsFor(input, result),
@@ -314,7 +314,7 @@ export function recommend(
 function caveatsFor(input: ScenarioInput, result: ScenarioResult): string[] {
   const caveats = [
     `This cannot see whether you want to live there, whether the house is sound, or whether you will still have the ` +
-      `income in five years. Those decide more purchases than the arithmetic does.`,
+      `income in five years. Those matter as much as the arithmetic.`,
     `The rent-versus-buy half turns on appreciation, investment return and rent growth, none of which anyone knows. ` +
       `Move those sliders and watch how far the answer travels before you trust it.`,
   ];
@@ -332,13 +332,13 @@ function caveatsFor(input: ScenarioInput, result: ScenarioResult): string[] {
   if (result.trueMonthlyTotal > result.lenderMonthlyTotal) {
     caveats.push(
       `The lender is underwriting ${money(result.lenderMonthlyTotal)}/month. What actually leaves your account is ` +
-        `${money(result.trueMonthlyTotal)}, because maintenance is real and nobody counts it.`
+        `${money(result.trueMonthlyTotal)}, because maintenance is real and lenders do not count it.`
     );
   }
   if (input.melloRoosAnnual === 0) {
     caveats.push(
-      `You have entered no Mello-Roos. If this is new construction that is probably wrong, and it is the most ` +
-        `invisible cost in California. Check the title report, not the listing.`
+      `You have entered no Mello-Roos. If this is new construction that is probably wrong, and it is an easy ` +
+        `cost to miss in California. Check the title report, not the listing.`
     );
   }
 

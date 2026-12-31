@@ -188,7 +188,7 @@ export const SOURCES = {
     asOf: "2026-01-01",
     kind: "estimate",
     caveat:
-      "Jumbo loans are non-agency: Fannie Mae does not buy them and publishes no ratio for them. Each lender sets its own ceiling. 43% is common because it is the Qualified Mortgage threshold in Regulation Z, and 6-12 months of reserves is typical, but there is no single published number and this one is an estimate.",
+      "Jumbo loans are non-agency: Fannie Mae does not buy them and publishes no ratio for them. Each lender sets its own ceiling. 43% was Regulation Z's general Qualified Mortgage limit until a price-based test replaced it in 2021, and lenders still commonly use it. 6-12 months of reserves is typical, but there is no single published number and this one is an estimate.",
   },
 
   "prop-13": {
