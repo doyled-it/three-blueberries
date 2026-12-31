@@ -226,3 +226,15 @@ test("relief uses the property tax the cost breakdown charges, with the homeowne
     assert.ok(Math.abs(swept.firstYear.taxRelief - itemised.firstYear.taxRelief) < 1);
   }
 });
+
+test("a $700,000 single earner on the default house no longer sees owning lead, once both high-income limits apply", () => {
+  const market = { monthlyRent: 2_750, homeAppreciation: 0.065, rentGrowth: 0.035, investmentReturn: 0.1 };
+  const windowAt = (income: number) => {
+    const s = input({ interestRate: 0.0721, household: { grossAnnualIncomes: [income], monthlyDebts: 0, size: 1 } });
+    return compareRentVsBuy(bridgeScenario(s, evaluateScenario(s), market).itemised).buyWindow;
+  };
+  // The independent check: without the limits owning led from year 6 to 14 at $700,000.
+  assert.equal(windowAt(700_000).start, null);
+  assert.equal(windowAt(600_000).start, null);
+  assert.equal(windowAt(180_000).start, null);
+});
