@@ -133,6 +133,8 @@ export interface YearPoint {
 
 export interface RentVsBuyResult {
   years: YearPoint[];
+  /** Each month's net outgo for the owner and the rent it replaces, the flows the renter's portfolio is built from. */
+  monthly: Array<{ own: number; rent: number }>;
   /** First year owning is worth more than renting. Null if it never is. */
   breakevenYear: number | null;
   /**
@@ -183,6 +185,7 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
   const pi = monthlyPayment(input.loanAmount, input.interestRate, input.termYears);
 
   const points: YearPoint[] = [];
+  const monthly: Array<{ own: number; rent: number }> = [];
 
   let homeValue = input.purchasePrice;
   // The renter keeps all the cash the buyer handed over at closing.
@@ -234,6 +237,7 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
       // If owning costs more, the renter banks the difference. If renting costs
       // more, the renter has to draw the difference out of the portfolio.
       portfolio = portfolio * (1 + monthlyReturn) + difference;
+      monthly.push({ own: ownMonthly, rent });
       rentBurned += rent;
     }
 
@@ -330,6 +334,7 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
 
   return {
     years: points,
+    monthly,
     breakevenYear: breakeven ? breakeven.year : null,
     buyWindow,
     firstYear: {

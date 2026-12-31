@@ -15,7 +15,7 @@
  * here is history, not prediction, and the UI says so.
  */
 
-import { monthlyPayment } from "./amortization.ts";
+import { balanceAfter, monthlyPayment } from "./amortization.ts";
 import { MORTGAGE_DELINQUENCY } from "./data/signals.ts";
 import { DEFAULT_COUNTY, historyFor, yearsBetween, type CountyHistory, type HistoryRow } from "./data/history.ts";
 import type { CaCounty } from "./data/ca-loan-limits.ts";
@@ -289,19 +289,17 @@ export interface WaitScenarioResult {
   verdict: string;
 }
 
-/** Cumulative dollars through month `m`, spread evenly across each model year. */
-function cumulativeAt(yearly: number[], m: number, atStart = 0): number {
-  const y = Math.min(Math.floor(m / 12), yearly.length);
-  const before = y === 0 ? 0 : yearly[y - 1]!;
-  const next = yearly[y];
-  const within = next === undefined ? 0 : (next - before) * ((m - y * 12) / 12);
-  return atStart + before + within;
-}
-
 interface PurchaseRun {
-  /** Ownership cost through month m, closing costs included from month 0. */
-  owning: (m: number) => number;
-  rent: (m: number) => number;
+  /** What leaves the owner's account each month, net of tax relief and second-unit rent, and the rent it replaces. */
+  monthly: ReadonlyArray<{ own: number; rent: number }>;
+  /** Loan balance after `m` payments. */
+  balance: (m: number) => number;
+  /** Deposit, closing costs and prepaid tax and insurance handed over on the day. */
+  cashAtClosing: number;
+  /** Returned when the house is sold, without interest. */
+  escrow: number;
+  /** Return on cash either path does not spend, per month. */
+  monthlyReturn: number;
   purchase: WaitPurchase;
 }
 
@@ -310,14 +308,16 @@ function runPurchase(scenario: ScenarioInput, market: MarketAssumptions, months:
   const input = bridge.itemised;
   const r = compareRentVsBuy({ ...input, years: Math.ceil(months / 12) + 1 });
   const closing = input.closingCosts;
-  const owning = r.years.map((y) => y.buyMoneyBurned - closing);
-  const rent = r.years.map((y) => y.rentMoneyBurned);
+  const escrow = input.escrowDeposit ?? 0;
   const f = r.firstYear;
   const mi = f.mortgageInsurance;
   const pi = monthlyPayment(input.loanAmount, input.interestRate, input.termYears);
   return {
-    owning: (m) => cumulativeAt(owning, m, closing),
-    rent: (m) => cumulativeAt(rent, m),
+    monthly: r.monthly,
+    balance: (m) => balanceAfter(input.loanAmount, input.interestRate, input.termYears, m),
+    cashAtClosing: input.downPaymentAmount + closing + escrow,
+    escrow,
+    monthlyReturn: Math.pow(1 + input.investmentReturn, 1 / 12) - 1,
     purchase: {
       price: input.purchasePrice,
       down: input.downPaymentAmount,
@@ -333,15 +333,13 @@ function runPurchase(scenario: ScenarioInput, market: MarketAssumptions, months:
 /**
  * Compare buying today against waiting for a specified downturn.
  *
- * Both purchases are itemised by the same code as the rent-vs-buy panel:
- * interest, property tax, insurance, upkeep and any HOA, less tax relief. Principal is
- * not a cost. The two paths share one budget, so there is no extra saving on the
- * waiting side: whatever renting leaves over is simply cash both paths hold.
+ * Both purchases are run by the same code as the rent-vs-buy panel. The two paths
+ * share one monthly budget, and whatever one does not spend earns the same return
+ * the rent-vs-buy panel uses, so the two panels cannot disagree about who is ahead.
  *
- * "Ahead" is the difference in net worth, which is the cost difference plus the
- * fall in the house price you would have owned. Neither path earns a return on
- * spare cash, and prices do not move after the bottom. The rival case is prices
- * that keep rising at the appreciation the rent-vs-buy panel uses.
+ * "Ahead" is the difference in net worth: cash on hand, plus the house less its loan.
+ * Once both paths own the same house its value cancels. Prices do not move after the
+ * bottom. The rival case is prices that keep rising at the rent-vs-buy appreciation.
  */
 export function evaluateWaiting(
   scenario: ScenarioInput,
@@ -355,13 +353,25 @@ export function evaluateWaiting(
   const position = (later: ScenarioInput, priceFall: number) => {
     const now = runPurchase(scenario, market, horizon);
     const after = runPurchase(later, market, WAIT_MONTHS_AFTER_PURCHASE);
-    // Before the purchase the waiter pays rent and the house falls. After it, the waiter pays the
-    // new purchase's costs, closing costs included, and the owner-now path keeps paying its own.
-    const at = (m: number) =>
-      m <= T
-        ? now.owning(m) - now.rent(m) + (priceFall * m) / T
-        : now.owning(m) - now.rent(T) - after.owning(m - T) + priceFall;
-    return { now, after, at };
+    // The waiter starts holding the cash the owner handed over, then keeps or covers the
+    // difference every month, and pays the second purchase out of it.
+    let cash = now.cashAtClosing;
+    let rentPaid = 0;
+    const at: number[] = [];
+    for (let m = 0; m <= horizon; m++) {
+      if (m === T + 1) cash -= after.cashAtClosing;
+      if (m > 0) {
+        const waiting = m <= T ? now.monthly[m - 1]!.rent : after.monthly[m - 1 - T]!.own;
+        cash = cash * (1 + now.monthlyReturn) + now.monthly[m - 1]!.own - waiting;
+        if (m <= T) rentPaid += waiting;
+      }
+      at.push(
+        m <= T
+          ? cash - (scenario.purchasePrice - (priceFall * m) / T - now.balance(m) + now.escrow)
+          : cash + now.balance(m) - after.balance(m - T) + after.escrow - now.escrow
+      );
+    }
+    return { now, after, at, rentPaid };
   };
 
   const laterScenario: ScenarioInput = {
@@ -375,15 +385,15 @@ export function evaluateWaiting(
   const risen = scenario.purchasePrice * Math.pow(1 + market.homeAppreciation, T / 12);
   const level = position({ ...scenario, purchasePrice: risen, downPayment: laterScenario.downPayment }, scenario.purchasePrice - risen);
 
-  const path: WaitingPoint[] = [];
-  for (let m = 0; m <= horizon; m++) path.push({ month: m, value: p.at(m) });
+  const path: WaitingPoint[] = p.at.map((value, month) => ({ month, value }));
 
-  const positionAtHorizon = p.at(horizon);
-  const levelAtHorizon = level.at(horizon);
+  const positionAtHorizon = p.at[horizon]!;
+  const levelAtHorizon = level.at[horizon]!;
   const side = (n: number) => `${money(Math.abs(n))} ${n >= 0 ? "ahead of" : "behind"}`;
   const verdict =
     `If prices fall ${crashDepthPercent}% over ${T} months and rates reach ${(rateAtBottom * 100).toFixed(2)}%, ` +
-    `waiting leaves you ${side(positionAtHorizon)} buying now ${(horizon / 12).toFixed(0)} years from today; ` +
+    `waiting leaves you ${side(positionAtHorizon)} buying now ${(horizon / 12).toFixed(0)} years from today, ` +
+    `counting ${(market.investmentReturn * 100).toFixed(1)}% a year on money not spent; ` +
     `if prices do not fall and keep rising ${(market.homeAppreciation * 100).toFixed(1)}% a year at today's rate, ` +
     `it leaves you ${side(levelAtHorizon)} buying now. ` +
     `The first holds only if the fall arrives at that size and on that schedule.`;
@@ -392,9 +402,9 @@ export function evaluateWaiting(
     buyNow: p.now.purchase,
     buyLater: p.after.purchase,
     propTaxSavingAnnual: p.now.purchase.propertyTax - p.after.purchase.propertyTax,
-    rentPaidWhileWaiting: p.now.rent(T),
+    rentPaidWhileWaiting: p.rentPaid,
     paperLossIfBuyingNow: fallDollars,
-    positionAtBottom: p.at(T),
+    positionAtBottom: p.at[T]!,
     positionAtHorizon,
     horizonMonths: horizon,
     ifPricesKeepRising: { positionAtHorizon: levelAtHorizon, appreciation: market.homeAppreciation },

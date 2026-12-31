@@ -613,17 +613,21 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       The comparison uses the same ownership costs as rent-vs-buy, from the same code: interest, property tax,
       insurance, upkeep and any HOA, less tax relief. Principal is not a cost, because it comes back as equity.
       Waiting pays rent instead, then pays closing costs a second time when you buy at the bottom. Both paths share
-      one budget, so there is no extra saving on either side. Spare cash earns nothing on either path.
+      one monthly budget, and whatever one does not spend earns the investment return set in the rent-vs-buy panel.
     </p>
     <math display="block">
       <mrow>
-        <mi>Ahead</mi><mo>=</mo>
-        <mo>(</mo><msub><mi>cost</mi><mtext>owning now</mtext></msub><mo>−</mo>
-        <msub><mi>rent</mi><mtext>while waiting</mtext></msub><mo>−</mo>
-        <msub><mi>cost</mi><mtext>owning later</mtext></msub><mo>)</mo><mo>+</mo>
-        <mo>(</mo><msub><mi>price</mi><mtext>now</mtext></msub><mo>−</mo><msub><mi>price</mi><mtext>bottom</mtext></msub><mo>)</mo>
+        <msub><mi>cash</mi><mi>m</mi></msub><mo>=</mo>
+        <msub><mi>cash</mi><mrow><mi>m</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>(</mo><mn>1</mn><mo>+</mo><mi>g</mi><mo>)</mo>
+        <mo>+</mo><msub><mi>outgo</mi><mtext>owning now</mtext></msub><mo>−</mo><msub><mi>outgo</mi><mtext>waiting</mtext></msub>
       </mrow>
     </math>
+    <p>
+      The waiter starts with the deposit, closing costs and prepaid amounts the buyer handed over, and
+      <em>g</em> is the monthly return. Waiting's outgo is rent until you buy, then the new owner's payment and costs,
+      and the second closing comes out of the cash. Waiting is ahead by its net worth less the other path's: cash
+      against house value less loan before you buy, and cash plus the difference in the two loan balances after.
+    </p>
     <p>
       The result is reported five years after you buy at the bottom, next to the same figure for prices that do not
       fall and keep rising at the rent-vs-buy appreciation. The first number holds only if the fall arrives at the size

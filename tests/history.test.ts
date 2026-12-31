@@ -137,13 +137,34 @@ test("waiting counts the ownership costs the rent-vs-buy panel counts, and princ
   assert.ok(r.buyNow.monthlyOwnershipCost < r.buyNow.monthlyPayment, "the payment includes principal, the cost does not");
 });
 
-test("at the bottom, waiting is ahead by ownership cost minus rent plus the price fall", () => {
-  const r = waiting(25, 36, 0.06);
+test("with nothing earned on spare cash, waiting is ahead by ownership cost minus rent plus the price fall", () => {
+  const r = evaluateWaiting(waitScenario, { ...waitMarket, investmentReturn: 0 }, { crashDepthPercent: 25, monthsToBottom: 36, rateAtBottom: 0.06 });
   const y3 = ownNow().years[2]!;
   // Three years of owning (closing costs included) less three years of rent, plus the house falling 25%.
   const expected = y3.buyMoneyBurned - y3.rentMoneyBurned + 900_000 * 0.25;
   assert.ok(Math.abs(r.positionAtBottom - expected) < 1, `${r.positionAtBottom} against ${expected}`);
   assert.equal(r.rentPaidWhileWaiting, y3.rentMoneyBurned);
+});
+
+test("spare cash earns the rent-vs-buy return, so the two panels agree on who is ahead", () => {
+  const flat = { ...waitMarket, homeAppreciation: 0 };
+  const r = evaluateWaiting(waitScenario, flat, { crashDepthPercent: 0, monthsToBottom: 36, rateAtBottom: 0.0721 });
+  const bridged = bridgeScenario(waitScenario, evaluateScenario(waitScenario), flat).itemised;
+  const y3 = compareRentVsBuy(bridged).years[2]!;
+  // The rent-vs-buy net worth gap, without the selling costs: here both paths end up owning the house.
+  const expected = y3.rentNetWorth - y3.buyNetWorth - (bridged.sellingCostRate ?? 0) * y3.homeValue;
+  assert.ok(Math.abs(r.positionAtBottom - expected) < 1, `${r.positionAtBottom} against ${expected}`);
+  assert.match(r.verdict, /counting 7\.0% a year on money not spent/);
+});
+
+test("second-unit rent counts for the owner in the waiting comparison too", () => {
+  const at = (monthlyRentalIncome: number) =>
+    evaluateWaiting(
+      waitScenario,
+      { ...waitMarket, investmentReturn: 0, monthlyRentalIncome },
+      { crashDepthPercent: 25, monthsToBottom: 36, rateAtBottom: 0.06 }
+    ).positionAtBottom;
+  assert.ok(Math.abs(at(0) - at(1_000) - 36_000) < 1, `${at(0)} against ${at(1_000)}`);
 });
 
 test("buying again at the bottom pays closing costs a second time, on the lower price", () => {

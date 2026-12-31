@@ -1701,7 +1701,7 @@ function renderWaiting(input: ScenarioInput): void {
     <div class="stat ${ahead ? "stat--pass" : "stat--fail"}">
       <span class="stat__label">If the fall happens as you set it</span>
       <span class="stat__value">${signed(r.positionAtHorizon)}</span>
-      <span class="stat__note">Waiting against buying now, ${years} years from today. It holds only if prices fall ${depth}% over ${months} months and rates reach ${pct(rateAtBottom)}.</span>
+      <span class="stat__note">Waiting against buying now, ${years} years from today. It holds only if prices fall ${depth}% over ${months} months and rates reach ${pct(rateAtBottom)}. Money either path does not spend earns ${pct(Number($<HTMLInputElement>("investReturn").value) / 1000, 1)} a year, as in rent-vs-buy.</span>
     </div>
     <div class="stat ${aheadLevel ? "stat--pass" : "stat--fail"}">
       <span class="stat__label">If prices do not fall</span>
