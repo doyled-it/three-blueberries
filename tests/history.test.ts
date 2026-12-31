@@ -434,7 +434,7 @@ test("buying power today is far below where the record started", () => {
 
 test("the thesis copy states the relative claim, not just 'houses are expensive'", () => {
   const v = buyingPowerVerdict();
-  assert.match(v.headline, /faster than incomes/i);
+  assert.match(v.headline, /price-to-income multiple rose/i);
   // Both branches must say STATEWIDE. The falling branch dropped it, directly
   // above a panel that uses LOCAL income.
   assert.match(v.blueberries, /years of STATEWIDE median household income/i);
@@ -442,7 +442,8 @@ test("the thesis copy states the relative claim, not just 'houses are expensive'
 
 test("the buying-power caveat discloses the generous assumptions", () => {
   assert.match(BUYING_POWER_CAVEAT, /exclud(?:es|ing) tax, insurance/i);
-  assert.match(BUYING_POWER_CAVEAT, /most generous (?:possible reading|reading possible)/i);
+  assert.match(BUYING_POWER_CAVEAT, /rule of thumb/i);
+  assert.match(BUYING_POWER_CAVEAT, /not the most a lender would lend/i);
 });
 
 test("REGRESSION: stating old dollars in today's money leaves the ratio untouched", () => {

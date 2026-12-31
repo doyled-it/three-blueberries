@@ -24,6 +24,7 @@ import { DEFAULT_COUNTY, historyFor } from "./data/history.ts";
 import type { CaCounty } from "./data/ca-loan-limits.ts";
 import { CA_MEDIAN_INCOME, CPI, CPI_LATEST, SIGNALS_INCOME_LAST_YEAR } from "./data/signals.ts";
 import { DEFAULT_ANCHOR_PRICE } from "./history.ts";
+import { longMonth } from "./signals.ts";
 
 /** The share of gross income a household is assumed to put toward principal and interest. */
 export const AFFORDABILITY_EFFORT = 0.3;
@@ -209,21 +210,21 @@ export function buyingPowerVerdict(county: CaCounty = DEFAULT_COUNTY, anchorPric
     headline:
       powerLost > 0
         ? `In ${first.month.slice(0, 4)} the median California household could afford ` +
-          `${first.purchasingRatio.toFixed(2)}x a typical ${place} house. Today it is ` +
-          `${latest.purchasingRatio.toFixed(2)}x. That is ${pct(powerLost)} of housing buying power gone. Prices ` +
-          `rose ${(latest.yearsOfIncome / first.yearsOfIncome).toFixed(1)} times faster than incomes did.`
+          `${first.purchasingRatio.toFixed(2)}x a typical ${place} house. In ${longMonth(latest.month)} it was ` +
+          `${latest.purchasingRatio.toFixed(2)}x. That is ${pct(powerLost)} of housing buying power gone. The price-to-income ` +
+          `multiple rose ${(latest.yearsOfIncome / first.yearsOfIncome).toFixed(1)}-fold, using statewide median income.`
         : `In ${first.month.slice(0, 4)} the median California household could afford ` +
-          `${first.purchasingRatio.toFixed(2)}x a typical ${place} house. Today it is ` +
+          `${first.purchasingRatio.toFixed(2)}x a typical ${place} house. In ${longMonth(latest.month)} it was ` +
           `${latest.purchasingRatio.toFixed(2)}x, which is ${pct(-powerLost)} MORE. This is the part of ` +
           `California a typical statewide income can still reach. Whether the people who live here earn that, and ` +
           `whether you would want to, are the next two questions, below.`,
     blueberries:
       powerLost > 0
-        ? `That house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income today. In ` +
-          `${first.month.slice(0, 4)} it cost ${first.yearsOfIncome.toFixed(1)} years. To buy the same house on ` +
-          `the same terms your parents did, a household would need to earn ${money(incomeNeededToday)} instead ` +
+        ? `As of ${longMonth(latest.month)} that house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income. In ` +
+          `${first.month.slice(0, 4)} it cost ${first.yearsOfIncome.toFixed(1)} years. To buy it with ` +
+          `today's rate and the same price-to-income ratio your parents faced, a household would need to earn ${money(incomeNeededToday)} instead ` +
           `of ${money(latest.income)}.`
-        : `That house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income today, ` +
+        : `As of ${longMonth(latest.month)} that house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income, ` +
           `against ${first.yearsOfIncome.toFixed(1)} years in ${first.month.slice(0, 4)}. A typical California ` +
           `income goes further here now than then, the opposite of the national story. What the people who live ` +
           `here earn is a different number, and the panel below uses it.`,
@@ -267,9 +268,9 @@ export function buyingPowerCaveat(county: CaCounty = DEFAULT_COUNTY): string {
     `income. The price line is the FHFA index anchored to Zillow's current typical value, so it reads in dollars. ` +
     `Only that line is anchored, so the anchor moves the GAP and every dollar figure with it; the percentage change ` +
     `does not. The record starts in ${startYear}. Income ends in ${SIGNALS_INCOME_LAST_YEAR}, held flat after that, ` +
-    `which OVERSTATES the gap since incomes kept rising. The affordable line is the most generous reading possible: ` +
+    `which OVERSTATES the gap since incomes kept rising. The affordable line uses a conventional rule of thumb: ` +
     `${AFFORDABILITY_EFFORT * 100}% of income, ${ASSUMED_DOWN_PAYMENT * 100}% down, excluding tax, insurance and ` +
-    `everything else.`
+    `everything else. Lenders can allow a higher share of income, so it is not the most a lender would lend.`
   );
 }
 
