@@ -272,6 +272,29 @@ export const DTI_CEILINGS: Record<
 };
 
 /**
+ * VA rounds the debt-to-income ratio to the nearest whole percent before comparing
+ * it with its 41% standard (38 CFR 36.4340(d): 35.6% is 36%), so 41.4% meets the
+ * standard and 41.5% does not. Every comparison with the 41% goes through here.
+ */
+export function vaRatioMeetsStandard(ratio: number): boolean {
+  return Math.round(ratio * 100) <= Math.round(DTI_CEILINGS.va.typical * 100);
+}
+
+/** One decimal, except where that would print a ratio that meets the standard as 41.5%. */
+export function vaRatioText(ratio: number): string {
+  const oneDecimal = (ratio * 100).toFixed(1);
+  if (oneDecimal === "41.5" && vaRatioMeetsStandard(ratio)) {
+    return `${(Math.floor(ratio * 10_000) / 100).toFixed(2)}%`;
+  }
+  return `${oneDecimal}%`;
+}
+
+/** True where the printed figure is above 41 and the ratio still meets the standard. */
+export function vaRatioMeetsByRounding(ratio: number): boolean {
+  return vaRatioMeetsStandard(ratio) && Number((ratio * 100).toFixed(1)) > DTI_CEILINGS.va.typical * 100;
+}
+
+/**
  * What to say after "Above the N% ceiling this page assumes" for a loan that is
  * not VA. The warning and the debt-to-income card both use it, so they cannot
  * say different things about the same ratio. "Some approvals go higher" is kept

@@ -159,12 +159,14 @@ reached. **If you can't write that sentence, don't ship the number.** The UI ren
   That's what the Homeowners Protection Act actually says, and buyers routinely believe otherwise.
 - **FHA MIP duration turns on the down payment, not on equity.** Under 10% down means life of
   loan with no equity exit. This gets a `warning`, not just a note.
-- **VA gets the residual income test, not just DTI, and residual income GOVERNS.** California is
-  in the West region, which has the highest minimums in the country. VA's 41% DTI is a guideline
-  with no cap behind it. For a long time the engine reported the residual test and then enforced
-  41% as a gate anyway, so a borrower at 45.2% DTI with $4,091 residual against a $990 requirement
-  was failed and told they needed more income than they earn. `Qualification.passesDti` is now the
-  loan's ACTUAL qualifying test and `dtiIsGuideline` says when the ratio is advisory.
+- **VA has two standards, a 41% DTI ratio and residual income** (38 CFR 36.4340(c) to (e)).
+  Ordinarily both must be met, and missing one does not disqualify. Residual income missed on a
+  ratio that meets 41% is "Only if"; both missed is "No". The ratio is rounded to the nearest
+  whole percent first, so compare with 41% only through `vaRatioMeetsStandard`. California is in
+  the West region, which has the highest residual minimums. For a long time the engine enforced
+  41% as a gate on its own, so a borrower at 45.2% DTI with $4,091 residual against a $990
+  requirement was failed and told they needed more income than they earn. The 60% line is the
+  page's own, and `dtiIsGuideline` says when the ratio is advisory.
 - **The affordability search is a binary search**, because price feeds back into tax, insurance,
   PMI band, and the jumbo threshold. There's no closed form.
 - **Known limitation:** the affordability search does not apply a jumbo rate premium when the

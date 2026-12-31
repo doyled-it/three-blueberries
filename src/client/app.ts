@@ -73,7 +73,8 @@ import {
 import { bridgeScenario } from "../../lib/scenario-bridge.ts";
 import { longDate, recordPeriod, type LatestRate } from "../../lib/latest-rate.ts";
 import { CALIFORNIA_ITEMISED_LIMIT_YEAR, CALIFORNIA_SCHEDULE_YEAR } from "../../lib/data/income-tax.ts";
-import { recommend, dtiCard, incomeCard, raceInputFor, raceNote, assumptionNote } from "../../lib/recommendation.ts";
+import { recommend, dtiCard, incomeCard, raceInputFor, raceNote, assumptionNote, residualCardTone } from "../../lib/recommendation.ts";
+import { vaRatioText } from "../../lib/data/programs.ts";
 import {
   attachChartHover,
   attachStackHover,
@@ -386,12 +387,12 @@ function render(): void {
     </div>
     <div class="stat ${dtiTone === "pass" ? "stat--pass" : dtiTone === "fail" ? "stat--fail" : dtiTone === "warn" ? "stat--warn" : ""}">
       <span class="stat__label">Your debt-to-income</span>
-      <span class="stat__value">${Number.isFinite(q.backEndDti) ? pct(q.backEndDti, 1) : NOT_AVAILABLE}</span>
+      <span class="stat__value">${Number.isFinite(q.backEndDti) ? (q.dtiIsGuideline ? vaRatioText(q.backEndDti) : pct(q.backEndDti, 1)) : NOT_AVAILABLE}</span>
       <span class="stat__note">${dtiNote}</span>
     </div>
     ${
       q.residualIncome
-        ? `<div class="stat stat--wide ${q.residualIncome.passes ? "stat--pass" : "stat--fail"}">
+        ? `<div class="stat stat--wide stat--${residualCardTone(input, q)}">
              <span class="stat__label">VA residual income</span>
              <span class="stat__value">${money(q.residualIncome.available)}<span class="stat__unit"> of ${money(q.residualIncome.required)} required</span></span>
              <span class="stat__note">${q.residualIncome.explanation}</span>

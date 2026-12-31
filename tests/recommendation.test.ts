@@ -703,7 +703,7 @@ test("3b-3: VA between 41% and 60% states the cited rule and keeps the guideline
     );
     assert.doesNotMatch(r.warnings.join("\n"), /Expect the lender|compensating/);
     assert.doesNotMatch(q.notes.join("\n"), /carry an approval|sinks one|will approve/);
-    assert.match(dtiCard(input, q).note, /The card below is the test that decides/);
+    assert.match(dtiCard(input, q).note, /VA also tests residual income, in the card below\./);
   }
 });
 

@@ -341,10 +341,13 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       </mrow>
     </math>
     <p>
-      Ceilings run about 45% conventional, 43–57% FHA. VA is the exception: it has no hard ceiling, and its 41%
-      figure is a guideline, so for a VA loan the binding test is residual income, below. This page also draws its
-      own line at 60% debt-to-income for VA, and the income it names is the higher of what the residual test needs
-      and what gets under that line.
+      Ceilings run about 45% conventional, 43–57% FHA. VA is the exception: it has no hard ceiling. It has two
+      standards, a 41% debt-to-income ratio and a residual income minimum (below), and ordinarily a veteran must meet
+      both, though missing one does not automatically disqualify
+      (<a href="https://www.ecfr.gov/current/title-38/chapter-I/part-36/subpart-B/section-36.4340">38 CFR 36.4340(c)</a>).
+      The ratio is rounded to the nearest whole percent first, so 41.4% meets the standard and 41.5% does not. This
+      page also draws its own line at 60% debt-to-income for VA, and the income it names is the higher of what the
+      residual test needs and what gets under that line.
     </p>
     <p>
       The answer at the top tests FHA's entry rules before it looks at debt-to-income, because a low ratio does not
@@ -353,8 +356,11 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       price), and any score under 500. For every loan type, a "yes" says only that debt-to-income is within the
       ceiling. For VA it also means residual income passes. It does not say a lender will approve the loan. A ratio
       over the ceiling is not a "no" on its own: it becomes one only when debt payments reach your whole income, a
-      conventional ratio is over 50%, or VA residual income fails. We did not source a lender minimum deposit or credit
-      score for conventional loans, so none is applied.
+      conventional ratio is over 50%, or VA residual income fails on a ratio that rounds to 42% or more, which
+      misses both VA standards. If VA residual income fails while the ratio meets 41%, the answer is "only if": the
+      loan may be approved with a justification from the underwriter's supervisor, which is an exception and not
+      something to count on. We did not source a lender minimum deposit or credit score for conventional loans, so
+      none is applied.
     </p>
     <p class="source">
       Fannie Mae Selling Guide B3-6-02; HUD Handbook 4000.1 (Update 18, last revised August 12, 2026): the 3.5%
@@ -367,9 +373,8 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
   <section class="formula-block" id="va-residual-income">
     <h2>VA residual income</h2>
     <p>
-      VA does not underwrite on debt-to-income; it underwrites on what is left over each month after everything.
-      That residual has to clear a regional minimum, and California is in the West region, which has the highest
-      minimums in the country.
+      Beside the debt-to-income ratio, VA looks at what is left over each month after everything. That residual has
+      a regional minimum, and California is in the West region, which has the highest minimums in the country.
     </p>
     <math display="block">
       <mrow>

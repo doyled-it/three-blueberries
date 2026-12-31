@@ -28,7 +28,13 @@
 import type { Qualification, ScenarioInput, ScenarioResult } from "./types.ts";
 import type { DecisionThresholds, SavingsRaceInput, SavingsRaceResult } from "./rent-vs-buy.ts";
 import { savingsRace, LONG_RUN_WAGE_GROWTH } from "./rent-vs-buy.ts";
-import { DTI_CEILINGS, aboveCeilingClause } from "./data/programs.ts";
+import {
+  DTI_CEILINGS,
+  aboveCeilingClause,
+  vaRatioMeetsByRounding,
+  vaRatioMeetsStandard,
+  vaRatioText,
+} from "./data/programs.ts";
 
 /**
  * `no` means a gate fails that money cannot quickly fix.
@@ -129,18 +135,28 @@ const DTI_ONLY = "Only debt-to-income was tested, not the lender's other rules."
 
 /**
  * Where the ratio stands against the line this page draws.
- *   within      the loan's own test passes.
- *   above-line  over the line the page assumes, but nothing firm stops it: the verdict says "Only if".
- *   stops       something firm stops it: payments that reach the whole income (arithmetic),
- *               VA's residual income failing, or conventional above the 50% Fannie Mae's
- *               automated underwriting allows (B3-6-02).
+ *   within         the loan's own test passes.
+ *   above-line     over the line the page assumes, but nothing firm stops it: "Only if".
+ *   residual-only  VA's residual income fails while the ratio meets its 41% standard, so one
+ *                  of two standards is missed (38 CFR 36.4340(c)(1)): "Only if".
+ *   stops          something firm stops it: payments that reach the whole income (arithmetic),
+ *                  both VA standards missed, or conventional above the 50% Fannie Mae's
+ *                  automated underwriting allows (B3-6-02).
  */
-export function dtiStanding(input: ScenarioInput, q: Qualification): "within" | "above-line" | "stops" {
+export function dtiStanding(input: ScenarioInput, q: Qualification): "within" | "above-line" | "residual-only" | "stops" {
   if (q.passesDti) return "within";
-  const residualFails = !!q.residualIncome && !q.residualIncome.passes;
-  const paymentsReachIncome = !(q.backEndDti < 1);
+  if (!(q.backEndDti < 1)) return "stops";
+  if (q.residualIncome && !q.residualIncome.passes) {
+    return vaRatioMeetsStandard(q.backEndDti) ? "residual-only" : "stops";
+  }
   const conventionalOverMax = input.loanType === "conventional" && q.backEndDti > DTI_CEILINGS.conventional.max;
-  return paymentsReachIncome || residualFails || conventionalOverMax ? "stops" : "above-line";
+  return conventionalOverMax ? "stops" : "above-line";
+}
+
+/** The residual income card: red where the verdict is No, amber where VA's other standard is still met. */
+export function residualCardTone(input: ScenarioInput, q: Qualification): "pass" | "warn" | "fail" {
+  if (q.residualIncome?.passes) return "pass";
+  return dtiStanding(input, q) === "residual-only" ? "warn" : "fail";
 }
 
 /** The "Income needed for this house" card: the figure and its note. */
@@ -169,10 +185,10 @@ export function dtiCard(input: ScenarioInput, q: Qualification): { tone: "pass" 
         note: `Above the ${pct(DTI_CEILINGS.va.max, 0)} ceiling this page assumes. VA's guideline is ${pct(q.dtiCeiling, 0)}, and VA sets no hard limit.`,
       };
     }
-    return {
-      tone: "none",
-      note: `VA's guideline is ${pct(q.dtiCeiling, 0)}, and it is not a ceiling. The card below is the test that decides.`,
-    };
+    const standard = vaRatioMeetsByRounding(q.backEndDti)
+      ? `This meets VA's ${pct(q.dtiCeiling, 0)} standard: VA rounds to the nearest whole percent.`
+      : `VA's ${pct(q.dtiCeiling, 0)} standard is not a hard limit.`;
+    return { tone: "none", note: `${standard} VA also tests residual income, in the card below.` };
   }
   const standing = dtiStanding(input, q);
   const line = pct(q.dtiCeiling, 0);
@@ -221,10 +237,12 @@ export function recommend(
   // --- gate 1: will a lender lend? -----------------------------------------
   // A ratio over the page's ceiling is a flat No only where something firm stands
   // behind it: payments that reach or pass the whole income (arithmetic, not a
-  // program rule), VA's residual income failing, or conventional above the 50%
+  // program rule), both VA standards missed, or conventional above the 50%
   // Fannie Mae's automated underwriting allows (B3-6-02). Everywhere else some
   // approvals go higher and no source gives a hard maximum, so the page says the
-  // ratio is over the line it assumes, and still states the rest.
+  // ratio is over the line it assumes, and still states the rest. VA's residual
+  // income failing on a ratio that meets 41% is one standard of two, which does
+  // not disqualify by itself (38 CFR 36.4340(c)).
   const programMax = DTI_CEILINGS[input.loanType].max;
   const isVa = input.loanType === "va";
   const residualFails = !!q.residualIncome && !q.residualIncome.passes;
@@ -232,6 +250,10 @@ export function recommend(
   const standing = dtiStanding(input, q);
   const flatNo = standing === "stops";
   const aboveCeilingOnly = standing === "above-line";
+  const residualOnly = standing === "residual-only";
+  /** Either of the two "Only if" readings of the ratio gate. */
+  const offLine = aboveCeilingOnly || residualOnly;
+  const residualShort = q.residualIncome ? money(q.residualIncome.required - q.residualIncome.available) : "";
   /** The ratio the page draws its line at: VA's own guideline is not a line, so its 60% is. */
   const pageLine = isVa ? programMax : q.dtiCeiling;
   const grossIncome = input.household.grossAnnualIncomes.reduce((a, b) => a + b, 0);
@@ -244,8 +266,9 @@ export function recommend(
     const test = paymentsReachIncome
       ? `which is your whole income or more, so the payments cannot be met`
       : residualFails
-        ? `and VA's residual income test fails on it`
+        ? `above VA's ${pct(q.dtiCeiling, 0)} standard, and VA's residual income test fails too`
         : `over the 50% Fannie Mae's automated underwriting allows`;
+    const failsBoth = residualFails && !paymentsReachIncome;
     because.push(
       `${input.county} County, ${money(input.purchasePrice)}, and your income put you at ${pct(q.backEndDti)} ` +
         `debt-to-income, ${test}.`
@@ -253,16 +276,21 @@ export function recommend(
     conditions.push(
       `Income of ${money(q.incomeToPassAnnual)}/year instead of ${money(grossIncome)}, or less monthly debt, or a cheaper house.`
     );
-    if (q.residualIncome && !q.residualIncome.passes) {
+    if (residualFails) {
       because.push(
-        `VA's residual income test decides, and this misses it by ` +
-          `${money(q.residualIncome.required - q.residualIncome.available)}/month.`
+        `Residual income misses VA's minimum by ${residualShort}/month.` +
+          (failsBoth
+            ? ` 38 CFR 36.4340(c) says failing one standard does not automatically disqualify, and this fails both: ` +
+              `the ${pct(q.dtiCeiling, 0)} ratio and residual income.`
+            : "")
       );
     }
     return {
       answer: "no",
       headline: orNever(
-        `No, not this house at this price on this income. ${money(q.incomeToPassAnnual)}/year would do it.`
+        `No, not this house at this price on this income. ` +
+          (failsBoth ? `It misses both VA standards, the ${pct(q.dtiCeiling, 0)} ratio and residual income. ` : "") +
+          `${money(q.incomeToPassAnnual)}/year would do it.`
       ),
       because,
       conditions,
@@ -290,12 +318,27 @@ export function recommend(
       `Income of ${money(q.incomeToPassAnnual)}/year instead of ${money(grossIncome)}, or less monthly debt, or a cheaper house, ` +
         `to get under ${pct(pageLine, 0)}.`
     );
+  } else if (residualOnly) {
+    because.push(
+      `Debt-to-income is ${vaRatioText(q.backEndDti)}, which meets VA's ${pct(q.dtiCeiling, 0)} standard` +
+        (vaRatioMeetsByRounding(q.backEndDti) ? `: VA rounds to the nearest whole percent. ` : `. `) +
+        `Residual income misses VA's minimum by ${residualShort}/month. Ordinarily a veteran must meet both standards. ` +
+        `Under 38 CFR 36.4340(c)(1) the loan may be approved with a justification from the underwriter's supervisor. ` +
+        `That is an exception, not something to count on.`
+    );
+    conditions.push(
+      `Income of ${money(q.incomeToPassAnnual)}/year instead of ${money(grossIncome)}, or less monthly debt, or a cheaper house, ` +
+        `to pass both VA standards.`
+    );
   } else {
     because.push(
       q.dtiIsGuideline
         ? `VA's residual income test passes, clearing by ` +
             `${money((q.residualIncome?.available ?? 0) - (q.residualIncome?.required ?? 0))}/month. ` +
-            `Debt-to-income is ${pct(q.backEndDti)} against VA's ${pct(q.dtiCeiling, 0)} guideline.`
+            `Debt-to-income is ${vaRatioText(q.backEndDti)}` +
+            (vaRatioMeetsByRounding(q.backEndDti)
+              ? `, which meets VA's ${pct(q.dtiCeiling, 0)} standard: VA rounds to the nearest whole percent.`
+              : ` against VA's ${pct(q.dtiCeiling, 0)} guideline.`)
         : `On debt-to-income alone the loan works: ${pct(q.backEndDti)} against a ${pct(q.dtiCeiling, 0)} ceiling.`
     );
   }
@@ -315,15 +358,21 @@ export function recommend(
           ? `Jumbo lenders set their own limits.`
           : `Some automated approvals go higher.`) +
       ` ${money(q.incomeToPassAnnual)}/year would get under it.`;
-  /** A cash answer still decides the badge; a ratio over the line adds its own sentence and the "only tested" line. */
+  const residualHeadline =
+    `VA's residual income test fails by ${residualShort}/month. Ordinarily a veteran must meet both VA standards, ` +
+    `and this meets only the ${pct(q.dtiCeiling, 0)} debt-to-income one. Under 38 CFR 36.4340(c)(1) the loan may be approved ` +
+    `with a justification from the underwriter's supervisor, which is not something to count on. ` +
+    `${money(q.incomeToPassAnnual)}/year would pass both.`;
+  const ratioHeadline = residualOnly ? residualHeadline : aboveCeilingHeadline;
+  /** A cash answer still decides the badge; an "Only if" ratio adds its own sentence and the "only tested" line. */
   const cashWithRatio = (cashHeadline: string) =>
-    aboveCeilingOnly ? `${cashHeadline} ${aboveCeilingHeadline} ${tested}` : cashHeadline;
+    offLine ? `${cashHeadline} ${ratioHeadline} ${tested}` : cashHeadline;
   /** Only the answers that were left to the ratio and the window become "Only if". */
   const finish = (answer: Answer, headline: string): Recommendation => {
     const cashAnswer = answer === "no" || answer === "not-yet";
     return {
-      answer: aboveCeilingOnly && !cashAnswer ? "conditional" : answer,
-      headline: aboveCeilingOnly && !cashAnswer ? orNever(`${aboveCeilingHeadline} ${tested}`) : headline,
+      answer: offLine && !cashAnswer ? "conditional" : answer,
+      headline: offLine && !cashAnswer ? orNever(`${ratioHeadline} ${tested}`) : headline,
       because,
       conditions,
       caveats: caveatsFor(input, result),
@@ -366,7 +415,7 @@ export function recommend(
       orNever(
         cashWithRatio(
           (race.yearsToAfford === null
-            ? `Not this house. ${aboveCeilingOnly ? never.charAt(0).toUpperCase() + never.slice(1) : `${isVa ? dtiPass : "Your debt-to-income is within the ceiling"}, but ${never}`}, ` +
+            ? `Not this house. ${offLine ? never.charAt(0).toUpperCase() + never.slice(1) : `${isVa ? dtiPass : "Your debt-to-income is within the ceiling"}, but ${never}`}, ` +
               `and the gap is ${money(cashShort)}. `
             : `Not yet, and the gap is ${money(cashShort)}. On your current saving that is about ` +
               `${race.yearsToAfford} year${race.yearsToAfford === 1 ? "" : "s"} away. `) + assumptionNote(raceInput)

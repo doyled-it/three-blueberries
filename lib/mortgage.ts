@@ -36,6 +36,7 @@ import {
   PMI_AUTO_TERMINATION_LTV,
   PMI_REQUEST_CANCELLATION_LTV,
   VA_UTILITY_PER_SQFT,
+  vaRatioMeetsStandard,
   fhaAnnualMipRate,
   fhaMipDurationMonths,
   pmiAnnualRate,
@@ -570,10 +571,11 @@ function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPaym
     notes,
   };
 
-  // VA's real test is residual income, not DTI. It has to GOVERN, not merely be
-  // reported alongside a DTI gate: this file used to fail a VA borrower at 45%
-  // DTI while the residual test on the same screen passed with $4,091 against a
-  // $990 requirement, and then told them they needed more income than they earn.
+  // VA has two standards, a 41% debt-to-income ratio and residual income, and
+  // failing one does not automatically disqualify (38 CFR 36.4340(c)). So 41%
+  // must not act as a gate on its own: this file used to fail a VA borrower at
+  // 45% DTI while the residual test on the same screen passed with $4,091 against
+  // a $990 requirement, and then told them they needed more income than they earn.
   if (input.loanType === "va") {
     const squareFeet = input.squareFeet ?? 1500;
     const utilityAllowance = squareFeet * VA_UTILITY_PER_SQFT;
@@ -595,9 +597,9 @@ function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPaym
     };
 
     qualification.dtiIsGuideline = true;
-    // Past DTI_CEILINGS.va.max VA underwriting stops being plausible even with
-    // residual income clearing, so that IS a wall. Between the guideline and
-    // that ceiling, residual income decides.
+    // DTI_CEILINGS.va.max is this page's own line, not a VA rule. Under it,
+    // passesDti follows residual income; the verdict separately reads whether a
+    // failing case still meets the 41% standard.
     qualification.passesDti = passes && backEndDti <= ceilingInfo.max;
     qualification.incomeRequiredAnnual = vaResidualIncomeThreshold(
       required + housingPayment + input.household.monthlyDebts + utilityAllowance
@@ -700,15 +702,15 @@ function buildWarnings(input: ScenarioInput, loan: LoanFacts, qualification: Qua
           `${pct(DTI_CEILINGS.va.max, 0)} ceiling this page assumes. VA sets no hard limit. Residual income passes by ` +
           `${money(qualification.residualIncome.available - qualification.residualIncome.required)}/month, but this is not a ratio to count on.`
       );
-    } else if (qualification.backEndDti > qualification.dtiCeiling) {
+    } else if (!vaRatioMeetsStandard(qualification.backEndDti)) {
       warnings.push(
         `At ${pct(qualification.backEndDti, 1)}, you are above VA's ${pct(qualification.dtiCeiling, 0)} guideline. That is not a cap. ` +
           (qualification.residualIncome?.passes
-            ? `Residual income is what VA actually underwrites, and this clears it by ` +
+            ? `Residual income clears VA's minimum by ` +
               `${money(qualification.residualIncome.available - qualification.residualIncome.required)}/month. Under 38 CFR 36.4340, a loan over ` +
               `${pct(qualification.dtiCeiling, 0)} may be approved with a written justification from the underwriter's supervisor, ` +
               `which is not required when residual income exceeds the guideline by at least 20%.`
-            : `Residual income is what VA actually underwrites, and this does not clear it.`)
+            : `Residual income also misses VA's minimum.`)
       );
     }
   } else if (!qualification.passesDti) {
@@ -721,8 +723,9 @@ function buildWarnings(input: ScenarioInput, loan: LoanFacts, qualification: Qua
 
   if (qualification.residualIncome && !qualification.residualIncome.passes) {
     warnings.push(
-      `This fails VA's residual income test by ${money(qualification.residualIncome.required - qualification.residualIncome.available)}/month, ` +
-        `which matters more to a VA underwriter than the DTI ratio does.`
+      `This fails VA's residual income test by ${money(qualification.residualIncome.required - qualification.residualIncome.available)}/month. ` +
+        `Ordinarily a veteran must meet both that test and the ${pct(DTI_CEILINGS.va.typical, 0)} debt-to-income standard ` +
+        `(38 CFR 36.4340(c)).`
     );
   }
 

@@ -171,10 +171,11 @@ export interface Qualification {
   dtiCeiling: number;
   /**
    * Whether the loan's ACTUAL qualifying test passes. For every loan type but VA
-   * that is the DTI ceiling. For VA it is residual income: VA's 41% is a
-   * guideline with no hard cap behind it, and treating it as a gate told
-   * borrowers who clear VA's real test that they had failed, on the same screen
-   * that explained the test does not exist.
+   * that is the DTI ceiling. For VA it is residual income together with the
+   * page's 60% line. VA's 41% is one of two standards and not a cap: treating it
+   * as a gate told borrowers who clear residual income that they had failed. A
+   * failing residual test on a ratio that meets 41% is still "Only if" in the
+   * verdict (see `dtiStanding`).
    */
   passesDti: boolean;
   /**
@@ -194,7 +195,7 @@ export interface Qualification {
    * figure and the income that brings debt-to-income to the page's 60% line.
    */
   incomeToPassAnnual: number;
-  /** VA only: the residual income test, which is the one VA actually cares about. */
+  /** VA only: the residual income test, VA's second standard beside the 41% ratio. */
   residualIncome?: {
     available: number;
     required: number;
