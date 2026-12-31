@@ -28,6 +28,7 @@
 import type { ScenarioInput, ScenarioResult } from "./types.ts";
 import type { DecisionThresholds, SavingsRaceInput } from "./rent-vs-buy.ts";
 import { savingsRace, LONG_RUN_WAGE_GROWTH } from "./rent-vs-buy.ts";
+import { DTI_CEILINGS } from "./data/programs.ts";
 
 /**
  * `no` means a gate fails that money cannot quickly fix.
@@ -113,6 +114,11 @@ export function assumptionNote(race: SavingsRaceInput): string {
   );
 }
 
+/** Added to a headline when a gate stops the answer before the rent-versus-buy window is read. */
+const NEVER_AHEAD = "On these assumptions renting and investing stays ahead for all 30 years.";
+/** What every headline that rests on the ratio has to say about the rest of underwriting. */
+const DTI_ONLY = "Only debt-to-income was tested, not the lender's other rules.";
+
 export function recommend(
   input: ScenarioInput,
   result: ScenarioResult,
@@ -125,6 +131,11 @@ export function recommend(
   const cashShort = result.cashToClose.total - savings.currentSavings;
   const because: string[] = [];
   const conditions: string[] = [];
+  // Read the rent-versus-buy window first, so a gate that stops early can still say
+  // that renting stays ahead. On paper (the print report has no such section) the
+  // stop would otherwise look like the whole story.
+  const neverAhead = decision.buyWindow.start === null;
+  const orNever = (headline: string) => (neverAhead ? `${headline} ${NEVER_AHEAD}` : headline);
 
   // --- gate 0: does the program itself allow this loan? ---------------------
   // Tested before debt-to-income, because a loan FHA will not insure is not
@@ -138,7 +149,7 @@ export function recommend(
     conditions.push(programStop.fix);
     return {
       answer: "no",
-      headline: `No, not as an FHA loan. ${programStop.reason}`,
+      headline: orNever(`No, not as an FHA loan. ${programStop.reason}`),
       because,
       conditions,
       caveats: caveatsFor(input, result),
@@ -146,12 +157,21 @@ export function recommend(
   }
 
   // --- gate 1: will a lender lend? -----------------------------------------
-  // Hardest gate, and the only one with no workaround inside the purchase.
-  if (!q.passesDti) {
-    const test = q.dtiIsGuideline ? "VA's residual income test" : `a ${pct(q.dtiCeiling, 0)} debt-to-income ceiling`;
+  // The ratio against the page's ceiling is a flat No only when it is also over the
+  // program's own maximum, or when VA's residual income fails. In between, some
+  // automated approvals go higher, so the page does not say a lender will refuse.
+  // It says the ratio is over the ceiling the page assumes, and still states the rest.
+  const programMax = DTI_CEILINGS[input.loanType].max;
+  const overProgramMax = q.backEndDti > programMax;
+  const residualFails = !!q.residualIncome && !q.residualIncome.passes;
+  const aboveCeilingOnly = !q.passesDti && !residualFails && !overProgramMax && !q.dtiIsGuideline;
+  if (!q.passesDti && !aboveCeilingOnly) {
+    const test = q.dtiIsGuideline
+      ? `outside what VA's residual income test and its ${pct(programMax, 0)} ceiling allow`
+      : `over this program's ${pct(programMax, 0)} maximum`;
     because.push(
-      `A lender will not write this loan. ${input.county} County, ${money(input.purchasePrice)}, and your income ` +
-        `puts you at ${pct(q.backEndDti)} against ${test}.`
+      `${input.county} County, ${money(input.purchasePrice)}, and your income put you at ${pct(q.backEndDti)} ` +
+        `debt-to-income, ${test}.`
     );
     conditions.push(
       `Income of ${money(q.incomeRequiredAnnual)}/year instead of ` +
@@ -165,20 +185,48 @@ export function recommend(
     }
     return {
       answer: "no",
-      headline: `No, not this house at this price on this income. ${money(q.incomeRequiredAnnual)}/year would do it.`,
+      headline: orNever(
+        `No, not this house at this price on this income. ${money(q.incomeRequiredAnnual)}/year would do it.`
+      ),
       because,
       conditions,
       caveats: caveatsFor(input, result),
     };
   }
 
-  because.push(
-    `On debt-to-income alone the loan works: ${pct(q.backEndDti)} against ` +
-      (q.dtiIsGuideline
-        ? `VA's ${pct(q.dtiCeiling, 0)} guideline, and residual income clears by ` +
-          `${money((q.residualIncome?.available ?? 0) - (q.residualIncome?.required ?? 0))}/month.`
-        : `a ${pct(q.dtiCeiling, 0)} ceiling.`)
-  );
+  if (aboveCeilingOnly) {
+    because.push(
+      `Debt-to-income is ${pct(q.backEndDti)} against the ${pct(q.dtiCeiling, 0)} ceiling this page assumes. ` +
+        (input.loanType === "jumbo"
+          ? `Jumbo lenders set their own limits.`
+          : `This program's own maximum is ${pct(programMax, 0)}, so some automated approvals go higher, ` +
+            `but it is not a ratio to count on.`)
+    );
+    conditions.push(
+      `Income of ${money(q.incomeRequiredAnnual)}/year instead of ` +
+        `${money(input.household.grossAnnualIncomes.reduce((a, b) => a + b, 0))}, or less monthly debt, or a cheaper house, ` +
+        `to get under ${pct(q.dtiCeiling, 0)}.`
+    );
+  } else {
+    because.push(
+      `On debt-to-income alone the loan works: ${pct(q.backEndDti)} against ` +
+        (q.dtiIsGuideline
+          ? `VA's ${pct(q.dtiCeiling, 0)} guideline, and residual income clears by ` +
+            `${money((q.residualIncome?.available ?? 0) - (q.residualIncome?.required ?? 0))}/month.`
+          : `a ${pct(q.dtiCeiling, 0)} ceiling.`)
+    );
+  }
+  /** The headline when the ratio is over the page's ceiling: it leads, and the verdict never says No. */
+  const aboveCeilingHeadline =
+    `Above the ${pct(q.dtiCeiling, 0)} debt-to-income ceiling this page assumes. ` +
+    (input.loanType === "jumbo" ? `Jumbo lenders set their own limits.` : `Some automated approvals go higher.`);
+  const finish = (answer: Answer, headline: string): Recommendation => ({
+    answer: aboveCeilingOnly ? "conditional" : answer,
+    headline: aboveCeilingOnly ? orNever(aboveCeilingHeadline) : headline,
+    because,
+    conditions,
+    caveats: caveatsFor(input, result),
+  });
 
   // --- gate 2: is the cash there? ------------------------------------------
   // A dated answer, because "save more" is not advice, it is a timeline.
@@ -205,17 +253,15 @@ export function recommend(
           `${money(race.cashNeededThen ?? 0)} in cash at closing.${rentNote}`
     );
 
-    return {
-      answer: race.yearsToAfford === null ? "no" : "not-yet",
-      headline:
+    return finish(
+      race.yearsToAfford === null ? "no" : "not-yet",
+      orNever(
         (race.yearsToAfford === null
           ? `Not this house. Your debt-to-income is within the ceiling, but the deposit is pulling away faster than you save. `
           : `Not yet, and the gap is ${money(cashShort)}. On your current saving that is about ` +
-            `${race.yearsToAfford} year${race.yearsToAfford === 1 ? "" : "s"} away. `) + assumptionNote(raceInput),
-      because,
-      conditions,
-      caveats: caveatsFor(input, result),
-    };
+            `${race.yearsToAfford} year${race.yearsToAfford === 1 ? "" : "s"} away. `) + assumptionNote(raceInput)
+      )
+    );
   }
 
   because.push(
@@ -241,14 +287,10 @@ export function recommend(
         ? `A price around ${money(decision.priceNeeded)} instead of ${money(input.purchasePrice)}.`
         : `No price in the search range makes this work against your rent.`
     );
-    return {
-      answer: "conditional",
-      headline:
-        `You can buy it, but you should not: renting and investing the difference stays ahead the whole thirty years.`,
-      because,
-      conditions,
-      caveats: caveatsFor(input, result),
-    };
+    return finish(
+      "conditional",
+      `Debt-to-income is within the ceiling and the cash is there, but renting and investing stays ahead for all 30 years. ${DTI_ONLY}`
+    );
   }
 
   if (!decision.worthIt) {
@@ -262,15 +304,11 @@ export function recommend(
           `than it appreciates.`
       );
       conditions.push(`Selling between year ${start} and year ${end - 1}, not holding to ${holdYears}.`);
-      return {
-        answer: "conditional",
-        headline:
-          `Only if you sell on time. Owning is ahead between year ${start} and year ${end - 1}, but you plan to stay ` +
-          `${holdYears}, by which point renting is ahead again.`,
-        because,
-        conditions,
-        caveats: caveatsFor(input, result),
-      };
+      return finish(
+        "conditional",
+        `Only if you sell on time. Owning is ahead between year ${start} and year ${end - 1}, but you plan to stay ` +
+          `${holdYears}, by which point renting is ahead again. ${DTI_ONLY}`
+      );
     }
     // Too short to reach the window.
     because.push(
@@ -284,13 +322,10 @@ export function recommend(
     if (decision.priceNeeded !== null && decision.priceNeeded < input.purchasePrice) {
       conditions.push(`Or a price around ${money(decision.priceNeeded)}, which is ahead by your ${holdYears}.`);
     }
-    return {
-      answer: "conditional",
-      headline: `Yes, if you stay longer. Owning does not pull ahead until year ${start}, past the ${holdYears} you expect.`,
-      because,
-      conditions,
-      caveats: caveatsFor(input, result),
-    };
+    return finish(
+      "conditional",
+      `Yes, if you stay longer. Owning does not pull ahead until year ${start}, past the ${holdYears} you expect. ${DTI_ONLY}`
+    );
   }
 
   // worthIt: owning is ahead at the hold year. Clean yes only if the lead holds.
@@ -300,31 +335,22 @@ export function recommend(
       `then and you win; hold longer and renting is ahead again.`
     );
     conditions.push(`Selling by year ${end - 1}. Past that, renting pulls back ahead.`);
-    return {
-      answer: "yes",
-      headline:
-        `Yes, if you sell on time. Debt-to-income is within the ceiling, the cash is there, and owning is ahead at ` +
-        `year ${holdYears}, but its lead over renting ends after year ${end - 1}. Only debt-to-income was tested, ` +
-        `not the lender's other rules.`,
-      because,
-      conditions,
-      caveats: caveatsFor(input, result),
-    };
+    return finish(
+      "yes",
+      `Yes, if you sell on time. Debt-to-income is within the ceiling, the cash is there, and owning is ahead at ` +
+        `year ${holdYears}, but its lead over renting ends after year ${end - 1}. ${DTI_ONLY}`
+    );
   }
 
   because.push(
     `Against renting it pulls ahead in year ${decision.breakevenYear} and stays ahead through your ${holdYears}.`
   );
 
-  return {
-    answer: "yes",
-    headline:
-      `Yes. Debt-to-income is within the ceiling, the cash is there, and owning is ahead of renting at year ` +
-      `${holdYears} and stays there. Only debt-to-income was tested, not the lender's other rules.`,
-    because,
-    conditions,
-    caveats: caveatsFor(input, result),
-  };
+  return finish(
+    "yes",
+    `Yes. Debt-to-income is within the ceiling, the cash is there, and owning is ahead of renting at year ` +
+      `${holdYears} and stays there. ${DTI_ONLY}`
+  );
 }
 
 /**
