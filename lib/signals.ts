@@ -51,6 +51,21 @@ export function longMonth(month: string): string {
   return LONG_MONTHS[Number(m)] ? `${LONG_MONTHS[Number(m)]} ${year}` : month;
 }
 
+/** The month of the observation `asOf` would return, so a reading can say which month it is. */
+function asOfMonth(series: readonly SignalRow[], month: string): string | null {
+  let best: SignalRow | null = null;
+  for (const row of series) {
+    if (row[0] <= month && (!best || row[0] > best[0])) best = row;
+  }
+  return best ? best[0] : null;
+}
+
+/** " (as of March 2026)" for a series at `month`, or "" when the series has no reading yet. */
+function datedBy(series: readonly SignalRow[], month: string): string {
+  const m = asOfMonth(series, month);
+  return m ? ` (as of ${longMonth(m)})` : "";
+}
+
 /** Most recent observation at or before `month`. Series have different frequencies. */
 function asOf(series: readonly SignalRow[], month: string): number | null {
   let best: SignalRow | null = null;
@@ -302,8 +317,9 @@ export function crashSignals(
               ? `${(gap * 100).toFixed(0)}% MORE than it cost at the ${peakYear} peak`
               : `${(-gap * 100).toFixed(0)}% less than it cost at the ${peakYear} peak`;
         return (
-          `${versus}, relative to income. Being this stretched preceded ${declinePhrase}, and persisted for years ` +
-          `before ${declineCount === 1 ? "it" : "any of them"} broke.`
+          `${versus}, relative to income (as of ${longMonth(nowMonth)}). Whether a ratio this high predicts a decline ` +
+          `is not tested here: ${county} County has ${declineCount === 1 ? "one decline" : `${declineCount} declines`} ` +
+          `on record, too few to say.`
         );
       })(),
     },
@@ -325,8 +341,8 @@ export function crashSignals(
           peak === undefined
             ? ""
             : latest.priceToIncome >= peak
-              ? `Above the ${peakYear} peak multiple of ${peak.toFixed(1)}x. `
-              : `Below the ${peakYear} peak multiple of ${peak.toFixed(1)}x. `;
+              ? `Above the ${peakYear} peak multiple of ${peak.toFixed(1)}x (as of ${longMonth(nowMonth)}). `
+              : `Below the ${peakYear} peak multiple of ${peak.toFixed(1)}x (as of ${longMonth(nowMonth)}). `;
         if (!trough) return head || `No comparison available for this county.`;
         const fall = 1 - trough / latest.priceToIncome;
         // A trough multiple ABOVE today's prints a negative "decline", which is
@@ -368,14 +384,14 @@ export function crashSignals(
           Math.abs(b.r) > Math.abs(a.r) ? b : a
         );
         return (
-          (parts.length ? `Currently ${parts.join(" and ")}. ` : "") +
+          (parts.length ? `${parts.join(" and ")[0]!.toUpperCase()}${parts.join(" and ").slice(1)}${datedBy(NEW_HOME_SUPPLY, nowMonth)}. ` : "") +
           (strongest.key === "supply"
             ? `Of everything here, this has the strongest historical link to what prices did next in ${county} County.`
             : `In ${county} County the strongest historical link is ${strongest.label.toLowerCase()}, not this one.`)
         );
       })(),
       caveat:
-        "NEW CONSTRUCTION ONLY. Builders carry far more spec inventory than in the 1990s, so eras aren't directly comparable. Existing-home supply, the market you actually shop, runs around 4.6 months.",
+        "NEW CONSTRUCTION ONLY. Builders carry far more spec inventory than in the 1990s, so eras aren't directly comparable. Existing-home supply, the market you actually shop, is a different measure and is not in this data.",
     },
     {
       key: "delinquency",
@@ -392,12 +408,12 @@ export function crashSignals(
         const share = MORTGAGE_DELINQUENCY.length ? lower / MORTGAGE_DELINQUENCY.length : 0;
         const peak = asOf(MORTGAGE_DELINQUENCY, PEAK_2006);
         return (
-          `Lower than ${((1 - share) * 100).toFixed(0)}% of the record` +
+          `As of ${longMonth(asOfMonth(MORTGAGE_DELINQUENCY, nowMonth) ?? nowMonth)}, lower than ${((1 - share) * 100).toFixed(0)}% of the record` +
           (peak !== null && delinqNow !== null && peak < delinqNow
             ? `, though the ${peakYear} peak itself read lower still at ${peak.toFixed(2)}%. `
             : `. `) +
-          `Still the strongest argument that this isn't 2008: a crash needs forced sellers, and borrowers on cheap ` +
-          `fixed rates aren't defaulting, so the distressed supply that drove the last collapse isn't there.`
+          `Still the strongest argument that this isn't 2008: a crash needs forced sellers, and this series does not ` +
+          `show them as of that date.`
         );
       })(),
     },
@@ -420,8 +436,8 @@ export function crashSignals(
           peak === null || unempNow === null
             ? ""
             : unempNow > peak * 1.1
-              ? `At ${unempNow.toFixed(1)}%, higher than the ${peak.toFixed(1)}% California carried into the ${peakYear} peak. `
-              : `At ${unempNow.toFixed(1)}%, at or below the ${peak.toFixed(1)}% California carried into the ${peakYear} peak. `;
+              ? `At ${unempNow.toFixed(1)}%${datedBy(CA_UNEMPLOYMENT, nowMonth)}, higher than the ${peak.toFixed(1)}% California carried into the ${peakYear} peak. `
+              : `At ${unempNow.toFixed(1)}%${datedBy(CA_UNEMPLOYMENT, nowMonth)}, no more than 10% above the ${peak.toFixed(1)}% California carried into the ${peakYear} peak. `;
         return (
           head +
           `Job losses turn a slowdown into a cascade, and decide whether you could buy a dip at all: you have to still ` +
@@ -431,10 +447,33 @@ export function crashSignals(
     },
   ];
 
-  const summary =
-    `Valuation says stretched; credit says stable. ${declinePhrase[0]!.toUpperCase()}${declinePhrase.slice(1)} needed ` +
-    `both a stretched valuation AND a trigger: a recession in 1990, a credit collapse in 2008. The valuation is here ` +
-    `and the trigger isn't, which argues for a grind, not a break. A recession would supply it.`;
+  // Derived from this county's own numbers. It used to print "Valuation says
+  // stretched; credit says stable ... a grind, not a break" at every county,
+  // including the many whose payment-to-income sits well below its own peak.
+  const payNow = latest.paymentToIncome;
+  const payPeak = at(PEAK_2006)?.paymentToIncome ?? 0;
+  const payGap = payPeak > 0 ? payNow / payPeak - 1 : 0;
+  const stretched = payGap > -0.05;
+  const delinqMonth = asOfMonth(MORTGAGE_DELINQUENCY, nowMonth);
+  const delinqSorted = MORTGAGE_DELINQUENCY.map((r) => r[1]).sort((a, b) => a - b);
+  const delinqMedian = delinqSorted[Math.floor(delinqSorted.length / 2)]!;
+  const calm = delinqNow !== null && delinqNow <= delinqMedian;
+  const valuationClause = stretched
+    ? `Valuation: payment-to-income is ${payGap > 0.05 ? "above" : "about at"} its ${peakYear} peak level, which counts as stretched (as of ${longMonth(nowMonth)}).`
+    : `Valuation: payment-to-income is ${(-payGap * 100).toFixed(0)}% below its ${peakYear} peak, so it is not stretched against that peak (as of ${longMonth(nowMonth)}).`;
+  const creditClause =
+    delinqNow === null || delinqMonth === null
+      ? `Credit: no delinquency reading is available.`
+      : `Credit: national mortgage delinquency was ${delinqNow.toFixed(2)}% in ${longMonth(delinqMonth)}, ${calm ? "at or below" : "above"} the median of this series (${delinqMedian.toFixed(2)}%).`;
+  const verdict =
+    stretched && calm
+      ? `The valuation signal is present and the credit signal is not, which points to a grind rather than a break if nothing else changes. A recession would supply the missing trigger.`
+      : stretched
+        ? `Both the valuation and credit signals are present.`
+        : calm
+          ? `Neither signal is present against ${peakYear}.`
+          : `Credit is weaker than usual while valuation is not stretched against ${peakYear}.`;
+  const summary = `${valuationClause} ${creditClause} ${verdict}`;
 
   return {
     readings,
