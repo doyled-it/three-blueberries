@@ -273,7 +273,7 @@ export const DTI_CEILINGS: Record<
 
 // ---------------------------------------------------------------------------
 // VA residual income
-// Source: va-residual-income (published)
+// Source: va-residual-income (38 CFR 36.4340(e))
 // ---------------------------------------------------------------------------
 
 /**
@@ -288,12 +288,15 @@ export const DTI_CEILINGS: Record<
 export const VA_RESIDUAL_INCOME_WEST = {
   /** Loan amounts of $80,000 and above, effectively every California purchase. */
   large: { 1: 491, 2: 823, 3: 990, 4: 1117, 5: 1158, additional: 80 },
-  small: { 1: 390, 2: 654, 3: 788, 4: 888, 5: 921, additional: 75 },
+  small: { 1: 425, 2: 713, 3: 859, 4: 967, 5: 1004, additional: 75 },
 } as const;
 
 export const VA_LARGE_LOAN_THRESHOLD = 80_000;
 
-/** VA's fixed maintenance-and-utilities allowance. Not adjustable, not realistic, but it's the rule. */
+/**
+ * Our estimate of monthly maintenance and utilities per square foot. 38 CFR
+ * 36.4340(e) asks for a realistic figure for the property, not a rule of thumb.
+ */
 export const VA_UTILITY_PER_SQFT = 0.14;
 
 export function vaResidualIncomeRequired(familySize: number, loanAmount: number): number {
@@ -302,5 +305,6 @@ export function vaResidualIncomeRequired(familySize: number, loanAmount: number)
   if (size <= 5) {
     return table[size as 1 | 2 | 3 | 4 | 5];
   }
-  return table[5] + (size - 5) * table.additional;
+  // The addition stops at a family of seven.
+  return table[5] + (Math.min(size, 7) - 5) * table.additional;
 }

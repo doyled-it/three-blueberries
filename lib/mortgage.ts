@@ -547,8 +547,9 @@ function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPaym
       explanation:
         `VA requires ${money(required)}/month left over for a household of ${input.household.size} in the West region, ` +
         `the highest minimums in the country. After an estimated ${money(taxes)} in taxes, ${money(housingPayment)} in housing, ` +
-        `${money(input.household.monthlyDebts)} in other debt, and VA's fixed ${money(utilityAllowance)} utility allowance ` +
-        `(${squareFeet.toLocaleString("en-US")} sq ft at $${VA_UTILITY_PER_SQFT}/sq ft), you would have ${money(available)}.`,
+        `${money(input.household.monthlyDebts)} in other debt, and an estimated ${money(utilityAllowance)} for maintenance and utilities ` +
+        `(${squareFeet.toLocaleString("en-US")} sq ft at $${VA_UTILITY_PER_SQFT}/sq ft, our assumption: VA asks lenders for a ` +
+        `realistic figure for the property), you would have ${money(available)}.`,
     };
 
     qualification.dtiIsGuideline = true;

@@ -11,7 +11,8 @@ import { evaluateScenario } from "../lib/mortgage.ts";
 import { bridgeScenario } from "../lib/scenario-bridge.ts";
 import { atPrice, compareRentVsBuy, decide, savingsRace, LONG_RUN_WAGE_GROWTH } from "../lib/rent-vs-buy.ts";
 import { recommend, raceInputFor, CAUTIOUS_RETURN } from "../lib/recommendation.ts";
-import { fhaAnnualMipRate } from "../lib/data/programs.ts";
+import { fhaAnnualMipRate, vaResidualIncomeRequired } from "../lib/data/programs.ts";
+import { SOURCES } from "../lib/data/sources.ts";
 import { saltCap, standardDeductionFor } from "../lib/data/federal-tax.ts";
 import type { ScenarioInput } from "../lib/types.ts";
 
@@ -198,4 +199,33 @@ test("F: the answer says rent eats into saving only when rent outruns wages", ()
   assert.doesNotMatch(JSON.stringify(at(0.035)), /eats into/);
   assert.match(JSON.stringify(at(0.06)), /rent rising 6\.0% a year is faster than wages[^"]*eats into/i);
   assert.match(at(0.035).headline, /what you save each month rising with wages/);
+});
+
+// VA: 38 CFR 36.4340(e), West region.
+test("VA: the residual minimums are the West column of both regulation tables", () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map((n) => vaResidualIncomeRequired(n, 79_999)), [425, 713, 859, 967, 1004]);
+  assert.deepEqual([1, 2, 3, 4, 5].map((n) => vaResidualIncomeRequired(n, 80_000)), [491, 823, 990, 1117, 1158]);
+});
+
+test("VA: the addition for extra family members stops at a family of seven", () => {
+  assert.equal(vaResidualIncomeRequired(7, 500_000), 1158 + 2 * 80);
+  assert.equal(vaResidualIncomeRequired(9, 500_000), 1158 + 2 * 80);
+  assert.equal(vaResidualIncomeRequired(9, 50_000), 1004 + 2 * 75);
+});
+
+test("VA: the utility figure is called an estimate, not a VA rule", () => {
+  const va = evaluateScenario(
+    input({ loanType: "va", va: { firstUse: true, disabilityExempt: false, financeFundingFee: true } })
+  );
+  const text = va.qualification.residualIncome!.explanation;
+  assert.doesNotMatch(text, /VA's fixed/);
+  assert.match(text, /estimate/);
+  const method = fs.readFileSync(new URL("../src/method.njk", import.meta.url), "utf8");
+  assert.doesNotMatch(method, /VA's fixed utility allowance/);
+});
+
+test("VA: the residual table cites the regulation that was read", () => {
+  const source = SOURCES["va-residual-income"];
+  assert.match(source.url, /ecfr\.gov.*36\.4340/);
+  assert.doesNotMatch(source.caveat ?? "", /could not open|search of VA/);
 });

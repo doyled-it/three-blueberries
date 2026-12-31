@@ -156,14 +156,14 @@ export const SOURCES = {
 
   "va-residual-income": {
     id: "va-residual-income",
-    title: "VA Lenders Handbook (VA Pamphlet 26-7), Chapter 4: residual income requirements by region and family size",
-    publisher: "U.S. Department of Veterans Affairs",
-    // The handbook itself is hosted on KnowVA, which does not load without a browser session. This is VA's lender page, which links to it.
-    url: "https://www.benefits.va.gov/HOMELOANS/lenders.asp",
+    title: "38 CFR 36.4340(e): VA residual income by region and family size",
+    publisher: "Code of Federal Regulations",
+    url: "https://www.ecfr.gov/current/title-38/chapter-I/part-36/subpart-B/section-36.4340",
     asOf: "2026-12-31",
-    kind: "published",
+    kind: "statutory",
     caveat:
-      "California is in the West region. The VA's old handbook address (benefits.va.gov/warms/pam26_7.asp) is dead and the current handbook page did not load for us, so we could not open the table ourselves on the date shown (our last check). A search of VA's pages returned the West column for loans of $80,000 or more as $491, $823, $990, $1,117 and $1,158 for families of one to five; confirm against the handbook before relying on it.",
+      "California is in the West region. The minimums depend on family size and on whether the loan is under $80,000, " +
+      "and the addition for each member past five stops at a family of seven.",
   },
 
   "fannie-b3-6-02": {
