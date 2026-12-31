@@ -404,7 +404,7 @@ function computeCashToClose(input: ScenarioInput, loan: LoanFacts, lines: LineIt
       label: "Closing costs",
       monthly: 0,
       annual: closingCosts,
-      basis: `Estimated at ${pct(DEFAULT_CLOSING_COST_RATE, 1)} of purchase price: lender fees, appraisal, title, and the buyer's share of escrow.`,
+      basis: `Estimated at ${pct(DEFAULT_CLOSING_COST_RATE, 1)} of purchase price: lender fees, appraisal, title, and the buyer's share of the escrow company's fee.`,
       confidence: "estimated",
       sourceIds: ["ca-closing-costs"],
       warning: "A flat 2.5% estimate, not a quote. Your Loan Estimate is the number that counts.",
