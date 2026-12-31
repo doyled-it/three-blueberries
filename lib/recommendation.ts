@@ -126,6 +126,25 @@ export function recommend(
   const because: string[] = [];
   const conditions: string[] = [];
 
+  // --- gate 0: does the program itself allow this loan? ---------------------
+  // Tested before debt-to-income, because a loan FHA will not insure is not
+  // rescued by a low ratio. Sources: HUD Handbook 4000.1 (Update 18, last
+  // revised 2026-08-12): minimum required investment of 3.5% of adjusted value,
+  // 90% maximum LTV at a decision credit score of 500 to 579, no FHA loan under
+  // 500; and the county limit from HUD's 2026 file.
+  const programStop = fhaProgramStop(input, result);
+  if (programStop) {
+    because.push(programStop.reason);
+    conditions.push(programStop.fix);
+    return {
+      answer: "no",
+      headline: `No, not as an FHA loan. ${programStop.reason}`,
+      because,
+      conditions,
+      caveats: caveatsFor(input, result),
+    };
+  }
+
   // --- gate 1: will a lender lend? -----------------------------------------
   // Hardest gate, and the only one with no workaround inside the purchase.
   if (!q.passesDti) {
@@ -154,7 +173,7 @@ export function recommend(
   }
 
   because.push(
-    `The loan works. ${pct(q.backEndDti)} debt-to-income against ` +
+    `On debt-to-income alone the loan works: ${pct(q.backEndDti)} against ` +
       (q.dtiIsGuideline
         ? `VA's ${pct(q.dtiCeiling, 0)} guideline, and residual income clears by ` +
           `${money((q.residualIncome?.available ?? 0) - (q.residualIncome?.required ?? 0))}/month.`
@@ -190,7 +209,7 @@ export function recommend(
       answer: race.yearsToAfford === null ? "no" : "not-yet",
       headline:
         (race.yearsToAfford === null
-          ? `Not this house. You qualify for the loan, but the deposit is pulling away faster than you save. `
+          ? `Not this house. Your debt-to-income is within the ceiling, but the deposit is pulling away faster than you save. `
           : `Not yet, and the gap is ${money(cashShort)}. On your current saving that is about ` +
             `${race.yearsToAfford} year${race.yearsToAfford === 1 ? "" : "s"} away. `) + assumptionNote(raceInput),
       because,
@@ -284,8 +303,9 @@ export function recommend(
     return {
       answer: "yes",
       headline:
-        `Yes, if you sell on time. You qualify, the cash is there, and owning is ahead at year ${holdYears}, but its ` +
-        `lead over renting ends after year ${end - 1}.`,
+        `Yes, if you sell on time. Debt-to-income is within the ceiling, the cash is there, and owning is ahead at ` +
+        `year ${holdYears}, but its lead over renting ends after year ${end - 1}. Only debt-to-income was tested, ` +
+        `not the lender's other rules.`,
       because,
       conditions,
       caveats: caveatsFor(input, result),
@@ -299,11 +319,49 @@ export function recommend(
   return {
     answer: "yes",
     headline:
-      `Yes. You qualify, the cash is there, and owning is ahead of renting at year ${holdYears} and stays there.`,
+      `Yes. Debt-to-income is within the ceiling, the cash is there, and owning is ahead of renting at year ` +
+      `${holdYears} and stays there. Only debt-to-income was tested, not the lender's other rules.`,
     because,
     conditions,
     caveats: caveatsFor(input, result),
   };
+}
+
+/**
+ * FHA's own entry rules, which a debt-to-income ratio cannot pass for you.
+ * Returns the first one that fails, or null. Conventional and VA have no entry
+ * rule here: a lender minimum for conventional was not sourced, so none is
+ * claimed.
+ */
+function fhaProgramStop(input: ScenarioInput, result: ScenarioResult): { reason: string; fix: string } | null {
+  if (input.loanType !== "fha") return null;
+  const { loan } = result;
+  if (loan.exceedsFhaLimit) {
+    return {
+      reason:
+        `At ${money(loan.baseLoanAmount)}, the base loan is above FHA's ${money(loan.fhaLimit)} limit for ` +
+        `${input.county} County in ${loan.limitYear}, so FHA will not insure it.`,
+      fix: `A base loan of ${money(loan.fhaLimit)} or less (a bigger deposit or a cheaper house), or a different loan type.`,
+    };
+  }
+  if (input.creditScore < 500) {
+    return {
+      reason: `FHA does not insure a loan for a borrower whose decision credit score is under 500, and yours is ${input.creditScore}.`,
+      fix: `A decision credit score of at least 500, and 580 for the 3.5% minimum deposit.`,
+    };
+  }
+  const minDown = input.creditScore < 580 ? 0.1 : 0.035;
+  if (loan.downPaymentPercent < minDown - 1e-9) {
+    return {
+      reason:
+        input.creditScore < 580
+          ? `At a credit score of ${input.creditScore}, FHA limits the loan to 90% of the price, so the deposit has to be ` +
+            `at least 10%. Yours is ${pct(loan.downPaymentPercent)}.`
+          : `FHA requires a deposit of at least 3.5% of the price. Yours is ${pct(loan.downPaymentPercent)}.`,
+      fix: `A deposit of at least ${money(input.purchasePrice * minDown)} (${pct(minDown)}).`,
+    };
+  }
+  return null;
 }
 
 /**

@@ -201,3 +201,109 @@ test("the buy-window is internally consistent with the net-worth series", () => 
     }
   }
 });
+
+// ---------------------------------------------------------------------------
+// Ruling A: a loan the program will not insure is a "no", and no loan type says
+// "You qualify" because only debt-to-income is tested.
+// ---------------------------------------------------------------------------
+
+const RICH = { grossAnnualIncomes: [250_000], monthlyDebts: 750, size: 2 };
+
+test("A: FHA over the county limit is a no, never 'The loan works'", () => {
+  // B1 reproduction: 700,000 with 24,500 down is a 675,500 base loan, over
+  // Stanislaus's 545,100 FHA limit.
+  const rec = answerFor(
+    {
+      loanType: "fha",
+      purchasePrice: 700_000,
+      downPayment: { kind: "amount", value: 24_500 },
+      county: "Stanislaus",
+      interestRate: 0.0721,
+      household: RICH,
+    },
+    { ...FLUSH, currentSavings: 80_000 }
+  );
+  assert.equal(rec.answer, "no");
+  assert.match(rec.headline, /^No/);
+  assert.match(rec.headline, /limit/i);
+  assert.ok(!rec.because.some((b) => /loan works/i.test(b)));
+});
+
+test("A: FHA with nothing down is a no that names the 3.5% minimum", () => {
+  const rec = answerFor(
+    {
+      loanType: "fha",
+      purchasePrice: 450_000,
+      downPayment: { kind: "amount", value: 0 },
+      county: "Fresno",
+      interestRate: 0.0721,
+      household: RICH,
+    },
+    { ...FLUSH, currentSavings: 80_000 }
+  );
+  assert.equal(rec.answer, "no");
+  assert.match(rec.headline, /3\.5%/);
+});
+
+test("A: FHA at a 500 to 579 score needs 10% down", () => {
+  const rec = answerFor(
+    {
+      loanType: "fha",
+      purchasePrice: 450_000,
+      downPayment: { kind: "percent", value: 0.05 },
+      creditScore: 540,
+      county: "Fresno",
+      interestRate: 0.0721,
+      household: RICH,
+    },
+    { ...FLUSH, currentSavings: 80_000 }
+  );
+  assert.equal(rec.answer, "no");
+  assert.match(rec.headline, /10%/);
+});
+
+test("A: FHA below a 500 score is a no", () => {
+  const rec = answerFor(
+    {
+      loanType: "fha",
+      purchasePrice: 450_000,
+      downPayment: { kind: "percent", value: 0.2 },
+      creditScore: 480,
+      county: "Fresno",
+      interestRate: 0.0721,
+      household: RICH,
+    },
+    { ...FLUSH, currentSavings: 150_000 }
+  );
+  assert.equal(rec.answer, "no");
+  assert.match(rec.headline, /500/);
+});
+
+test("A: a 3.5% FHA deposit at a 580 score under the limit is not stopped by the new gates", () => {
+  const rec = answerFor(
+    {
+      loanType: "fha",
+      purchasePrice: 450_000,
+      downPayment: { kind: "percent", value: 0.035 },
+      creditScore: 580,
+      county: "Fresno",
+      interestRate: 0.0721,
+      household: RICH,
+    },
+    { ...FLUSH, currentSavings: 80_000 }
+  );
+  assert.ok(rec.because.some((b) => /debt-to-income/i.test(b)));
+});
+
+test("A: no headline says 'You qualify' for any loan type", () => {
+  for (const loanType of ["conventional", "fha", "va"] as const) {
+    for (const down of [0, 0.2]) {
+      const rec = answerFor({ loanType, downPayment: { kind: "percent", value: down }, creditScore: 500 }, FLUSH);
+      const text = [rec.headline, ...rec.because, ...rec.conditions].join(" ");
+      assert.ok(!/you qualify/i.test(text), `${loanType} ${down}: says "You qualify": ${text}`);
+    }
+  }
+  // The clean yes says what was tested.
+  const yes = answerFor({}, FLUSH);
+  assert.match(yes.because.join(" "), /debt-to-income/i);
+});
