@@ -58,6 +58,7 @@ test("a bigger deposit loses when the effective rate is below the expected retur
     price: 1_000_000,
     interestRate: 0.0666,
     investmentReturn: 0.07,
+    marginalTaxRate: 0.4,
     minimumPercent: 0,
   });
   const big = options.find((o) => o.percent === 0.5)!;
@@ -70,6 +71,7 @@ test("a bigger deposit wins when the expected return is low enough", () => {
     price: 1_000_000,
     interestRate: 0.0666,
     investmentReturn: 0.02,
+    marginalTaxRate: 0.4,
     minimumPercent: 0,
   });
   const big = options.find((o) => o.percent === 0.5)!;
@@ -135,6 +137,7 @@ test("REGRESSION: no phantom PMI credit when the lender already requires 20%", (
     price: 1_000_000,
     interestRate: 0.0666,
     investmentReturn: 0.07,
+    marginalTaxRate: 0.4,
     minimumPercent: 0.2,
     options: [0.2, 0.3, 0.5],
   });
@@ -152,6 +155,7 @@ test("the baseline option always has zero advantage, by definition", () => {
       price: 800_000,
       interestRate: 0.0666,
       investmentReturn: 0.07,
+      marginalTaxRate: 0.4,
       minimumPercent,
       options: [minimumPercent, 0.5],
     });
@@ -164,6 +168,7 @@ test("crossing the 20% threshold from a low deposit does credit avoided PMI", ()
     price: 1_000_000,
     interestRate: 0.0666,
     investmentReturn: 0.07,
+    marginalTaxRate: 0.4,
     minimumPercent: 0,
     options: [0, 0.1, 0.2],
   });

@@ -39,7 +39,7 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       <li><a href="#debt-to-income-and-the-income-a-house-ne">Debt-to-income, and the income a house needs</a></li>
       <li><a href="#va-residual-income">VA residual income</a></li>
       <li><a href="#rent-versus-buy-two-net-worth-paths">Rent versus buy: two net-worth paths</a></li>
-      <li><a href="#the-mortgage-interest-deduction">The mortgage interest deduction</a></li>
+      <li><a href="#the-mortgage-interest-deduction">What owning does to your tax bill</a></li>
       <li><a href="#what-can-you-actually-afford">What can you actually afford?</a></li>
       <li><a href="#buying-power-the-payment-formula-inverte">Buying power: the payment formula, inverted</a></li>
       <li><a href="#saving-the-deposit-with-rent-rising">Saving the deposit, with rent rising</a></li>
@@ -439,33 +439,49 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
 
   <!-- 7. The mortgage interest deduction -->
   <section class="formula-block" id="the-mortgage-interest-deduction">
-    <h2>The mortgage interest deduction</h2>
+    <h2>What owning does to your tax bill</h2>
     <p>
-      Only the interest above the standard deduction is worth anything, and only on the first $750,000 of debt.
-      The relief in a year is:
+      There is no tax rate in this model. Relief is the difference between two tax bills for the same household:
+      one taking the standard deduction, one itemising with the house. A big deduction can drop part of your income
+      into a lower bracket, so the saving is less than interest times your top rate.
     </p>
     <math display="block">
       <mrow>
         <mi>Relief</mi><mo>=</mo>
-        <mi>τ</mi><mo>·</mo>
-        <mi>max</mi><mo>(</mo><mn>0</mn><mo>,</mo>
-        <mi>min</mi><mo>(</mo><msub><mi>i</mi><mtext>ded</mtext></msub><mo>,</mo>
-        <msub><mi>i</mi><mtext>ded</mtext></msub><mo>+</mo><mi>O</mi><mo>−</mo><mi>S</mi><mo>)</mo><mo>)</mo>
+        <mi>Tax</mi><mo>(</mo><mi>standard deduction</mi><mo>)</mo><mo>−</mo>
+        <mi>Tax</mi><mo>(</mo><mi>itemised with the house</mi><mo>)</mo>
       </mrow>
     </math>
+    <p>
+      It is worked out for California first, because the federal bill deducts the California tax you paid, then for
+      the IRS, and the two are added. One earner is taken to file single and two to file jointly. The result is shown
+      beside the rent-vs-buy figures with its share of the first year's interest, the filing status and the tax years used.
+    </p>
     <dl class="symbols">
-      <dt>τ</dt><dd>combined marginal tax rate</dd>
-      <dt>i<sub>ded</sub></dt><dd>deductible interest, capped at the share of the loan under $750,000</dd>
-      <dt>O</dt><dd>other itemized deductions: state income tax, assumed to be 7% of gross income, plus property tax, held to the SALT cap. Gross income stands in for the modified adjusted gross income the cap is measured on</dd>
-      <dt>S</dt><dd>the standard deduction: the joint figure with two earners, otherwise the single one</dd>
+      <dt>Federal</dt><dd>the brackets and standard deduction for the year the purchase falls in, with the same 1 January switch as the loan limits. Interest counts only on the first $750,000 of debt. State and local tax, California income tax plus property tax, is deductible up to the SALT cap, which shrinks above about $500,000 of income.</dd>
+      <dt>California</dt><dd>the newest FTB rate schedule we could open (2026), the California standard deduction, interest on the first $1,000,000 of debt, and property tax. California allows no deduction for state income tax and has not adopted the SALT cap.</dd>
     </dl>
+    <p>
+      <strong>Left out, and which way each pushes the answer.</strong> Wages stand in for adjusted gross income, so
+      pre-tax savings are ignored: a household that defers income pays less tax and gets less from owning, so relief
+      is slightly overstated. The federal 35% limit on itemised deductions for the top bracket and the 2/37
+      reduction are left out, which overstates relief for very high earners. California's limit on itemised deductions
+      for high incomes and its 1% surcharge above $1,000,000 are left out, which also overstate relief a little and
+      understate the tax paid. Brackets and income are held flat for the whole stay, though both really move. The
+      California standard deduction is the 2025 figure because the 2026 booklet was not yet published, which makes
+      the standard deduction a year old and slightly overstates relief.
+    </p>
     <p class="source">
-      Internal Revenue Code §163(h). Standard deduction:
+      Internal Revenue Code §163(h). Federal brackets and standard deduction:
       <a href="https://www.irs.gov/pub/irs-drop/rp-25-32.pdf">Rev. Proc. 2025-32</a> for 2026 and
       <a href="https://www.irs.gov/pub/irs-drop/rp-26-35.pdf">Rev. Proc. 2026-35</a> for 2027. SALT cap:
       <a href="https://www.govinfo.gov/content/pkg/PLAW-119publ21/pdf/PLAW-119publ21.pdf">Public Law 119-21, section 70120</a>.
-      The 2027 figures apply from 1 January 2027.
-      <a href="{{ site.repo.url }}/blob/main/lib/data/federal-tax.ts">federal-tax.ts</a>
+      California:
+      <a href="https://www.ftb.ca.gov/forms/2026/2026-540-tax-rate-schedules.pdf">2026 rate schedules</a>,
+      <a href="https://www.ftb.ca.gov/forms/2025/2025-540-booklet.pdf">2025 Form 540 booklet</a> and
+      <a href="https://www.ftb.ca.gov/forms/2025/2025-1001-publication.pdf">FTB Publication 1001</a>.
+      The 2027 federal figures apply from 1 January 2027.
+      <a href="{{ site.repo.url }}/blob/main/lib/data/income-tax.ts">income-tax.ts</a>
     </p>
   </section>
 
@@ -594,23 +610,25 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
   <section class="formula-block" id="should-you-wait-for-a-crash">
     <h2>Should you wait for a crash?</h2>
     <p>
-      Waiting has a cost the "just wait" crowd never counts: the rent you pay and the principal you don't pay down
-      while you wait. It also has a benefit nobody counts: a permanently lower Prop 13 basis. The break-even is how
-      long the monthly saving takes to repay the rent burned getting there.
+      The comparison uses the same ownership costs as rent-vs-buy, from the same code: interest, property tax,
+      insurance, upkeep and any HOA, less tax relief. Principal is not a cost, because it comes back as equity.
+      Waiting pays rent instead, then pays closing costs a second time when you buy at the bottom. Both paths share
+      one budget, so there is no extra saving on either side. Spare cash earns nothing on either path.
     </p>
     <math display="block">
       <mrow>
-        <msub><mi>months</mi><mtext>break-even</mtext></msub><mo>=</mo>
-        <mfrac>
-          <msub><mi>rent</mi><mtext>waiting</mtext></msub>
-          <msub><mi>saving</mi><mtext>monthly</mtext></msub>
-        </mfrac>
+        <mi>Ahead</mi><mo>=</mo>
+        <mo>(</mo><msub><mi>cost</mi><mtext>owning now</mtext></msub><mo>−</mo>
+        <msub><mi>rent</mi><mtext>while waiting</mtext></msub><mo>−</mo>
+        <msub><mi>cost</mi><mtext>owning later</mtext></msub><mo>)</mo><mo>+</mo>
+        <mo>(</mo><msub><mi>price</mi><mtext>now</mtext></msub><mo>−</mo><msub><mi>price</mi><mtext>bottom</mtext></msub><mo>)</mo>
       </mrow>
     </math>
     <p>
-      The surprising result, checked by a test at one crash depth and one rate (tests/history.test.ts): because the lower assessed value follows you for as long as you
-      own, Prop 13 raises the crash size at which waiting finally beats buying now. Price is not payment, and a
-      decline that arrives with rate relief is worth far less than the same decline at today's rate.
+      The result is reported five years after you buy at the bottom, next to the same figure for prices that do not
+      fall and keep rising at the rent-vs-buy appreciation. The first number holds only if the fall arrives at the size
+      and on the schedule you chose; the second is what waiting costs if it does not. A lower purchase price also
+      locks a lower Prop 13 assessed value and rebuilds the tax relief at the smaller loan.
       <a href="{{ site.repo.url }}/blob/main/lib/history.ts">history.ts</a>
     </p>
   </section>

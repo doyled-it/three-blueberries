@@ -68,6 +68,7 @@ import {
 } from "../../lib/rent-vs-buy.ts";
 import { bridgeScenario } from "../../lib/scenario-bridge.ts";
 import { longDate, recordPeriod, type LatestRate } from "../../lib/latest-rate.ts";
+import { CALIFORNIA_SCHEDULE_YEAR } from "../../lib/data/income-tax.ts";
 import { recommend, raceInputFor, assumptionNote } from "../../lib/recommendation.ts";
 import {
   attachChartHover,
@@ -851,7 +852,10 @@ function renderRentVsBuy(input: ScenarioInput): void {
       <span class="stat__note">
         ${money(f.closingCosts)} closing costs, ${money(f.interestPaid)} interest,
         ${money(f.carryingAndMaintenance)} tax, insurance and upkeep${f.mortgageInsurance > 0 ? `, ${money(f.mortgageInsurance)} mortgage insurance` : ""},
-        less ${money(f.taxRelief)} of mortgage interest relief. None of it is equity.
+        less ${money(f.taxRelief)} of tax relief (${Math.round(r.firstYear.taxReliefShareOfInterest * 100)}% of the first year's interest;
+        ${bridge.itemised.tax?.status === "marriedFilingJointly" ? "married filing jointly" : "filing single"},
+        ${bridge.itemised.tax?.year} federal and ${CALIFORNIA_SCHEDULE_YEAR} California tables, tax with the house minus tax without it).
+        None of it is equity.
       </span>
     </div>
     <div class="stat">
@@ -1655,91 +1659,72 @@ function renderWaiting(input: ScenarioInput): void {
   $("crashMonthsOut").textContent = `${months} months`;
   $("crashRateOut").textContent = pct(rateAtBottom);
 
-  const r = evaluateWaiting({
-    priceNow: input.purchasePrice,
-    rateNow: input.interestRate,
-    downPercent: 0.2,
-    crashDepthPercent: depth,
-    monthsToBottom: months,
-    rateAtBottom,
-    monthlyRent: num("waitRent", 0),
-    monthlySavings: num("waitSavings", 0),
-    propertyTaxRate: input.propertyTaxRate ?? countyTaxRate(input.county),
-  });
+  const excludeRental = $<HTMLInputElement>("excludeRental").checked;
+  const r = evaluateWaiting(
+    input,
+    {
+      monthlyRent: num("waitRent", 0),
+      homeAppreciation: Number($<HTMLInputElement>("appreciation").value) / 1000,
+      rentGrowth: Number($<HTMLInputElement>("rentGrowth").value) / 1000,
+      investmentReturn: Number($<HTMLInputElement>("investReturn").value) / 1000,
+      monthlyRentalIncome: excludeRental ? 0 : num("rentalIncome", 0),
+    },
+    { crashDepthPercent: depth, monthsToBottom: months, rateAtBottom }
+  );
 
-  const better = r.monthlySaving > 0;
+  const ahead = r.positionAtHorizon >= 0;
+  const aheadLevel = r.ifPricesKeepRising.positionAtHorizon >= 0;
+  const years = Math.round(r.horizonMonths / 12);
+  const signed = (n: number) => `${n >= 0 ? "+" : "-"}${money(Math.abs(n))}`;
 
   $("waiting").innerHTML = `
     <div class="stat">
-      <span class="stat__label">Buy today</span>
-      <span class="stat__value">${money(r.buyNow.total)}<span class="stat__unit">/mo</span></span>
-      <span class="stat__note">${money(r.buyNow.price)} at ${pct(input.interestRate)}, principal, interest and tax.</span>
+      <span class="stat__label">Owning costs today</span>
+      <span class="stat__value">${money(r.buyNow.monthlyOwnershipCost)}<span class="stat__unit">/mo</span></span>
+      <span class="stat__note">${money(r.buyNow.price)} at ${pct(input.interestRate)}: interest, property tax, insurance and upkeep, less tax relief. Principal is not a cost. The payment is ${money(r.buyNow.monthlyPayment)}/mo.</span>
     </div>
     <div class="stat">
-      <span class="stat__label">Buy at the bottom</span>
-      <span class="stat__value">${money(r.buyLater.total)}<span class="stat__unit">/mo</span></span>
-      <span class="stat__note">${money(r.buyLater.price)} at ${pct(rateAtBottom)}, with ${money(r.buyLater.down)} down.</span>
+      <span class="stat__label">Owning costs at the bottom</span>
+      <span class="stat__value">${money(r.buyLater.monthlyOwnershipCost)}<span class="stat__unit">/mo</span></span>
+      <span class="stat__note">${money(r.buyLater.price)} at ${pct(rateAtBottom)}, with ${money(r.buyLater.down)} down and ${money(r.buyLater.closingCosts)} of closing costs paid a second time.</span>
     </div>
-    <div class="stat ${better ? "stat--pass" : "stat--fail"}">
-      <span class="stat__label">${better ? "Waiting saves" : "Waiting costs"}</span>
-      <span class="stat__value">${money(Math.abs(r.monthlySaving))}<span class="stat__unit">/mo</span></span>
-      <span class="stat__note">
-        ${
-          r.breakevenMonths !== null
-            ? `That ${money(r.rentPaidWhileWaiting)} of rent takes ${
-                r.breakevenMonths >= 24
-                  ? `${(r.breakevenMonths / 12).toFixed(1)} years`
-                  : `${Math.round(r.breakevenMonths)} months`
-              } of the saving to earn back.`
-            : `And you'd still have paid ${money(r.rentPaidWhileWaiting)} in rent to get there.`
-        }
-      </span>
+    <div class="stat">
+      <span class="stat__label">Rent while you wait</span>
+      <span class="stat__value">${money(r.rentPaidWhileWaiting)}</span>
+      <span class="stat__note">Over ${months} months. Buying now would instead have cost the ownership figure above each month.</span>
     </div>
     <div class="stat">
       <span class="stat__label">Prop 13, permanently</span>
       <span class="stat__value">${money(r.propTaxSavingAnnual)}<span class="stat__unit">/year</span></span>
-      <span class="stat__note">
-        A lower purchase price locks a lower assessed value for as long as you own it. The part of waiting
-        that keeps paying after the market recovers.
-      </span>
+      <span class="stat__note">A lower purchase price locks a lower assessed value for as long as you own it.</span>
     </div>
-    <div class="stat stat--wide">
-      <span class="stat__label">What you give up by waiting</span>
-      <span class="stat__value">${money(r.rentPaidWhileWaiting + r.equityBuiltIfBuyingNow)}</span>
-      <span class="stat__note">
-        ${money(r.rentPaidWhileWaiting)} in rent, plus ${money(r.equityBuiltIfBuyingNow)} of principal you'd have paid
-        down over those ${months} months. Against that: buying now and seeing a ${depth}% fall would put you
-        ${money(r.paperLossIfBuyingNow)} underwater on paper.
-      </span>
+    <div class="stat ${ahead ? "stat--pass" : "stat--fail"}">
+      <span class="stat__label">If the fall happens as you set it</span>
+      <span class="stat__value">${signed(r.positionAtHorizon)}</span>
+      <span class="stat__note">Waiting against buying now, ${years} years from today. It holds only if prices fall ${depth}% over ${months} months and rates reach ${pct(rateAtBottom)}.</span>
+    </div>
+    <div class="stat ${aheadLevel ? "stat--pass" : "stat--fail"}">
+      <span class="stat__label">If prices do not fall</span>
+      <span class="stat__value">${signed(r.ifPricesKeepRising.positionAtHorizon)}</span>
+      <span class="stat__note">Waiting against buying now, ${years} years from today, with prices rising ${pct(r.ifPricesKeepRising.appreciation, 1)} a year (the rent-vs-buy assumption) and rates where they are.</span>
     </div>`;
 
-  // The cost of waiting over time: it falls while you burn rent, then climbs
-  // once the lower payment starts paying you back, crossing zero at exactly the
-  // break-even the card above quotes. Built from the same scalars, so it can't
-  // disagree with the numbers beside it.
-  const path = waitingPath(r, months);
-  const points = path.map((p) => ({ month: String(p.month), value: p.value }));
-  const end = path[path.length - 1]!.month;
-  // Space the year ticks so a 23-year chart is not labelled every 12 months.
+  // Same result object as the cards, so the chart cannot disagree with them.
+  const points = waitingPath(r).map((p) => ({ month: String(p.month), value: p.value }));
+  const end = r.horizonMonths;
   const stepMonths = end > 180 ? 60 : end > 84 ? 24 : 12;
   const xTicks: Array<{ index: number; label: string }> = [];
   for (let m = 0; m <= end; m += stepMonths) xTicks.push({ index: m, label: m === 0 ? "now" : `${m / 12}yr` });
-  const crossing = r.breakevenMonths !== null ? Math.round(months + r.breakevenMonths) : null;
 
   $("waitingChart").innerHTML = renderMultiLine({
     series: [{ key: "wait", label: "Cash position vs buying now", color: SERIES_PAYMENT, points }],
     format: (n) => (Math.abs(n) >= 1000 ? `$${(n / 1000).toFixed(0)}k` : `$${Math.round(n)}`),
     xTicks,
-    markers: [
-      { seriesKey: "wait", month: String(Math.round(months)), label: "you buy at the bottom" },
-      ...(crossing !== null && crossing <= end
-        ? [{ seriesKey: "wait", month: String(crossing), label: "waiting has paid off" }]
-        : []),
-    ],
+    markers: [{ seriesKey: "wait", month: String(Math.round(months)), label: "you buy at the bottom" }],
     description:
-      `The running cash position of waiting versus buying now, month by month. It drops while you pay rent, then ` +
-      `climbs after you buy at the bottom` +
-      (crossing !== null ? `, breaking even ${crossing} months from now.` : `, but never catches up on these numbers.`),
+      `Dollars waiting is ahead of buying now, month by month, if prices fall ${depth}% over ${months} months. ` +
+      `It rises as the house you did not buy loses value, steps down by the second closing costs when you buy, ` +
+      `and ends ${money(Math.abs(r.positionAtHorizon))} ${ahead ? "ahead" : "behind"} after ${years} years.`,
     height: 200,
   });
 
@@ -1754,7 +1739,7 @@ function renderWaiting(input: ScenarioInput): void {
   }
 
   $("waitingVerdict").textContent = r.verdict;
-  $("waitingVerdict").className = `verdict ${better ? "verdict--yes" : "verdict--no"}`;
+  $("waitingVerdict").className = `verdict ${ahead && aheadLevel ? "verdict--yes" : "verdict--no"}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1824,7 +1809,7 @@ function init(): void {
   });
   $<HTMLInputElement>("waitRent").value = $<HTMLInputElement>("currentRent").value;
 
-  for (const id of ["cohortYear", "crashDepth", "crashMonths", "crashRate", "waitRent", "waitSavings"]) {
+  for (const id of ["cohortYear", "crashDepth", "crashMonths", "crashRate", "waitRent"]) {
     $<HTMLInputElement>(id).addEventListener("input", () => {
       const current = readInput();
       if (id === "cohortYear") {

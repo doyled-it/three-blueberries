@@ -22,23 +22,13 @@
 
 import { computeMortgageInsurance } from "./mortgage.ts";
 import { countyTaxRate } from "./data/ca-property.ts";
-import { saltCap, standardDeductionFor } from "./data/federal-tax.ts";
+import { filingStatusFor } from "./data/income-tax.ts";
 import { limitYearFor } from "./limit-year.ts";
-import { DEFAULT_MARGINAL_TAX_RATE, type RentVsBuyInput, type ScalingCosts, type SweepBase } from "./rent-vs-buy.ts";
+import { type RentVsBuyInput, type ScalingCosts, type SweepBase } from "./rent-vs-buy.ts";
 import type { ScenarioInput, ScenarioResult } from "./types.ts";
 
 /** The lines a lender escrows or bills monthly, excluding mortgage insurance. */
 const CARRYING_KEYS = ["propertyTax", "homeownersInsurance", "hoa", "melloRoos"];
-
-/**
- * Estimated state income tax as a share of gross, for the SALT bucket.
- *
- * California's brackets top out at 13.3%, but nobody pays the top rate on every
- * dollar. 7% is roughly the effective state rate for a household in the low
- * $200,000s. It only matters here through the SALT cap, which most California
- * buyers hit on property tax alone.
- */
-export const ASSUMED_STATE_TAX_SHARE = 0.07;
 
 export interface MarketAssumptions {
   monthlyRent: number;
@@ -49,7 +39,6 @@ export interface MarketAssumptions {
   monthlyRentalIncome?: number;
   propertyTaxGrowth?: number;
   sellingCostRate?: number;
-  marginalTaxRate?: number;
   years?: number;
 }
 
@@ -104,16 +93,13 @@ export function bridgeScenario(
     monthlyRentalIncome: market.monthlyRentalIncome ?? 0,
     propertyTaxGrowth: market.propertyTaxGrowth ?? 0.02,
     sellingCostRate: market.sellingCostRate ?? 0.06,
-    marginalTaxRate: market.marginalTaxRate ?? DEFAULT_MARGINAL_TAX_RATE,
-    // State income tax plus property tax: the deductions already in play before
-    // any mortgage interest counts. Capped, and the cap itself phases out.
-    otherItemizedDeductions: Math.min(
-      grossIncome * ASSUMED_STATE_TAX_SHARE + price * carryingRate,
-      saltCap(grossIncome, taxYear)
-    ),
-    // Two earners have to clear twice the floor before itemising is worth
-    // anything, so a two-income household often gets LESS mortgage subsidy.
-    standardDeduction: standardDeductionFor(incomes, taxYear),
+    // Relief is worked out from the schedules for this household, not from a rate.
+    tax: {
+      grossIncome,
+      status: filingStatusFor(incomes),
+      year: taxYear,
+      propertyTax: price * carryingRate,
+    },
     ...(market.years ? { years: market.years } : {}),
   };
 

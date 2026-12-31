@@ -324,6 +324,66 @@ export const SOURCES = {
       "$16,100 single, $32,200 married filing jointly for 2026. This is the floor itemising has to clear, so a household with two incomes needs twice as much deductible interest before the mortgage deduction is worth anything at all.",
   },
 
+  "irs-rev-proc-2026-35": {
+    id: "irs-rev-proc-2026-35",
+    title: "Rev. Proc. 2026-35: 2027 inflation-adjusted amounts, tax brackets and standard deduction",
+    publisher: "Internal Revenue Service",
+    url: "https://www.irs.gov/pub/irs-drop/rp-26-35.pdf",
+    asOf: "2026-11-05",
+    effective: "2027-01-01",
+    kind: "published",
+    caveat:
+      "Section 3.01 brackets and section 3.15 standard deduction for 2027: $16,600 single, $33,200 married filing jointly. The site switches from the 2026 tables to these on 1 January 2027, the same switch the loan limits use. The date is the PDF's creation date; the document prints none.",
+  },
+
+  "irs-rev-proc-2025-32-brackets": {
+    id: "irs-rev-proc-2025-32-brackets",
+    title: "Rev. Proc. 2025-32 section 4.01: 2026 federal income tax brackets",
+    publisher: "Internal Revenue Service",
+    url: "https://www.irs.gov/pub/irs-drop/rp-25-32.pdf",
+    asOf: "2025-10-17",
+    effective: "2026-01-01",
+    kind: "published",
+    caveat:
+      "Single and married filing jointly rate tables for tax year 2026. The date is the PDF's creation date; the document prints none.",
+  },
+
+  "ftb-2026-rate-schedules": {
+    id: "ftb-2026-rate-schedules",
+    title: "2026 California Tax Rate Schedules X and Y",
+    publisher: "California Franchise Tax Board",
+    url: "https://www.ftb.ca.gov/forms/2026/2026-540-tax-rate-schedules.pdf",
+    asOf: "2026-12-31",
+    effective: "2026-01-01",
+    kind: "published",
+    caveat:
+      "The newest California schedule the FTB has published, used for every purchase date. The page prints no publication date, so asOf is the day we read it. The 1% mental health services tax above $1,000,000 of taxable income is not modelled.",
+  },
+
+  "ftb-2025-form-540-booklet": {
+    id: "ftb-2025-form-540-booklet",
+    title: "2025 Form 540 booklet: California standard deduction",
+    publisher: "California Franchise Tax Board",
+    url: "https://www.ftb.ca.gov/forms/2025/2025-540-booklet.pdf",
+    asOf: "2026-12-31",
+    effective: "2025-01-01",
+    kind: "published",
+    caveat:
+      "$5,706 single and $11,412 married filing jointly for 2025, the newest California standard deduction we could open. The 2026 booklet was not yet online when we read it, so the figure is a year old and slightly low, which slightly overstates the relief from owning.",
+  },
+
+  "ftb-pub-1001-2025": {
+    id: "ftb-pub-1001-2025",
+    title: "FTB Publication 1001 (2025): where California differs from federal law",
+    publisher: "California Franchise Tax Board",
+    url: "https://www.ftb.ca.gov/forms/2025/2025-1001-publication.pdf",
+    asOf: "2026-12-31",
+    effective: "2025-01-01",
+    kind: "published",
+    caveat:
+      "California does not allow a deduction for state income tax, has not adopted the federal SALT cap, and keeps the $1,000,000 acquisition-debt limit instead of the federal $750,000. The 2026 edition was not online when we read it.",
+  },
+
   "obbba-salt-cap": {
     id: "obbba-salt-cap",
     title: "26 U.S.C. 164(b)(7): state and local tax deduction cap, as amended by Public Law 119-21 sec. 70120",

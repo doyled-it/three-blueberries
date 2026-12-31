@@ -22,6 +22,10 @@ import {
 } from "../lib/buying-power.ts";
 import { DEFAULT_ANCHOR_PRICE } from "../lib/history.ts";
 import { monthlyPayment } from "../lib/amortization.ts";
+import { evaluateScenario } from "../lib/mortgage.ts";
+import { bridgeScenario } from "../lib/scenario-bridge.ts";
+import { compareRentVsBuy } from "../lib/rent-vs-buy.ts";
+import type { ScenarioInput } from "../lib/types.ts";
 import { DEFAULT_COUNTY, historyFor, HISTORY_LATEST_MONTH } from "../lib/data/history.ts";
 
 const SD = historyFor(DEFAULT_COUNTY);
@@ -106,83 +110,79 @@ test("current status reports the trailing window and decline streak", () => {
 
 // --- The waiting question --------------------------------------------------
 
-const waitBase = {
-  priceNow: 1_200_000,
-  rateNow: 0.0666,
-  downPercent: 0.2,
-  monthlyRent: 3_290,
-  monthlySavings: 0,
-  propertyTaxRate: 0.0115,
+const waitScenario: ScenarioInput = {
+  purchasePrice: 900_000,
+  downPayment: { kind: "percent", value: 0.2 },
+  loanType: "conventional",
+  termYears: 30,
+  interestRate: 0.0721,
+  creditScore: 740,
+  asOf: "2026-12-31",
+  county: "San Diego",
+  claimHomeownersExemption: true,
+  hoaMonthly: 0,
+  melloRoosAnnual: 0,
+  household: { grossAnnualIncomes: [180_000], monthlyDebts: 0, size: 1 },
 };
+const waitMarket = { monthlyRent: 2_750, homeAppreciation: 0.054, rentGrowth: 0.035, investmentReturn: 0.07 };
+const waiting = (crashDepthPercent: number, monthsToBottom: number, rateAtBottom: number) =>
+  evaluateWaiting(waitScenario, waitMarket, { crashDepthPercent, monthsToBottom, rateAtBottom });
+const ownNow = () => compareRentVsBuy(bridgeScenario(waitScenario, evaluateScenario(waitScenario), waitMarket).itemised);
 
-test("a price crash with no rate relief still helps, but rent eats into it", () => {
-  const r = evaluateWaiting({ ...waitBase, crashDepthPercent: 25, monthsToBottom: 36, rateAtBottom: 0.0666 });
-  assert.ok(r.monthlySaving > 0);
-  assert.ok(r.rentPaidWhileWaiting > 100_000);
-  assert.ok(r.breakevenMonths !== null && r.breakevenMonths > 0);
+test("waiting counts the ownership costs the rent-vs-buy panel counts, and principal is not one", () => {
+  const r = waiting(25, 36, 0.06);
+  const f = ownNow().firstYear;
+  const expected = (f.interestPaid + f.carryingAndMaintenance + f.mortgageInsurance - f.taxRelief) / 12;
+  assert.ok(Math.abs(r.buyNow.monthlyOwnershipCost - expected) < 0.01, `${r.buyNow.monthlyOwnershipCost} against ${expected}`);
+  assert.ok(r.buyNow.monthlyOwnershipCost < r.buyNow.monthlyPayment, "the payment includes principal, the cost does not");
 });
 
-test("a big enough rate rise turns a price crash into a losing wait", () => {
-  // The trap: prices fall 20% but rates rise to 10%. You wait three years, pay
-  // rent the whole time, and end up with a bigger payment than if you'd bought.
-  const r = evaluateWaiting({ ...waitBase, crashDepthPercent: 20, monthsToBottom: 36, rateAtBottom: 0.1 });
-  assert.ok(r.monthlySaving < 0, `expected waiting to lose, saved ${r.monthlySaving}`);
-  assert.equal(r.breakevenMonths, null);
-  assert.match(r.verdict, /Waiting loses/);
+test("at the bottom, waiting is ahead by ownership cost minus rent plus the price fall", () => {
+  const r = waiting(25, 36, 0.06);
+  const y3 = ownNow().years[2]!;
+  // Three years of owning (closing costs included) less three years of rent, plus the house falling 25%.
+  const expected = y3.buyMoneyBurned - y3.rentMoneyBurned + 900_000 * 0.25;
+  assert.ok(Math.abs(r.positionAtBottom - expected) < 1, `${r.positionAtBottom} against ${expected}`);
+  assert.equal(r.rentPaidWhileWaiting, y3.rentMoneyBurned);
 });
 
-test("Prop 13 pushes the break-even rate higher than payment math alone suggests", () => {
-  // At a 20% crash, a naive read of P&I says 9% rates roughly cancel 6.66%.
-  // They nearly do, but the permanently lower assessed value tips it back to
-  // favouring the wait. This is a real California-specific effect and the
-  // reason this model tracks tax separately from principal and interest.
-  const at9 = evaluateWaiting({ ...waitBase, crashDepthPercent: 20, monthsToBottom: 36, rateAtBottom: 0.09 });
-
-  const piDelta = at9.buyNow.principalAndInterest - at9.buyLater.principalAndInterest;
-  const taxDelta = at9.buyNow.propertyTax - at9.buyLater.propertyTax;
-
-  assert.ok(Math.abs(piDelta) < 100, `P&I should roughly cancel, differed by ${piDelta}`);
-  assert.ok(taxDelta > 200, `the Prop 13 saving should be the deciding factor, got ${taxDelta}`);
-  assert.ok(at9.monthlySaving > 0, "so waiting still edges ahead at 9%");
+test("buying again at the bottom pays closing costs a second time, on the lower price", () => {
+  const r = waiting(25, 36, 0.06);
+  const later = { ...waitScenario, purchasePrice: 675_000, interestRate: 0.06 };
+  const laterOwn = compareRentVsBuy(bridgeScenario(later, evaluateScenario(later), waitMarket).itemised);
+  assert.ok(r.buyLater.closingCosts > 10_000);
+  assert.ok(Math.abs(r.buyLater.closingCosts - laterOwn.firstYear.closingCosts) < 1);
 });
 
-test("falling rates alone can beat a price crash", () => {
-  const crashOnly = evaluateWaiting({ ...waitBase, crashDepthPercent: 15, monthsToBottom: 24, rateAtBottom: 0.0666 });
-  const ratesOnly = evaluateWaiting({ ...waitBase, crashDepthPercent: 0, monthsToBottom: 24, rateAtBottom: 0.045 });
-  assert.ok(ratesOnly.monthlySaving > crashOnly.monthlySaving, "a 2-point rate drop should beat a 15% price drop");
+test("the result names what has to be true, and what waiting costs if prices keep rising", () => {
+  const r = waiting(25, 36, 0.06);
+  assert.match(r.verdict, /If prices fall 25% over 36 months and rates reach 6\.00%/);
+  assert.match(r.verdict, /if prices do not fall and keep rising 5\.4% a year/);
+  assert.ok(Number.isFinite(r.ifPricesKeepRising.positionAtHorizon));
+  assert.ok(r.ifPricesKeepRising.positionAtHorizon < r.positionAtHorizon, "rising prices make waiting worse than a fall does");
 });
 
-test("Prop 13 makes a lower purchase price a permanent advantage", () => {
-  const r = evaluateWaiting({ ...waitBase, crashDepthPercent: 30, monthsToBottom: 36, rateAtBottom: 0.06 });
-  // 30% off $1.2M is $360k of assessed value, at 1.15%.
-  assert.ok(Math.abs(r.propTaxSavingAnnual - 360_000 * 0.0115) < 1);
-  assert.ok(r.propTaxSavingAnnual > 4_000);
+test("the same fall at a much higher rate at the bottom leaves waiting worse off", () => {
+  assert.ok(waiting(20, 36, 0.1).positionAtHorizon < waiting(20, 36, 0.06).positionAtHorizon);
 });
 
-test("waiting accounts for the equity you would have built by buying now", () => {
-  const r = evaluateWaiting({ ...waitBase, crashDepthPercent: 20, monthsToBottom: 48, rateAtBottom: 0.06 });
-  assert.ok(r.equityBuiltIfBuyingNow > 0, "four years of payments builds real principal");
-  assert.ok(r.equityBuiltIfBuyingNow < r.buyNow.loan, "cannot exceed the loan itself");
-  assert.ok(r.paperLossIfBuyingNow > 0);
+test("Prop 13 gives the later purchase a permanently lower property tax", () => {
+  assert.ok(waiting(30, 36, 0.06).propTaxSavingAnnual > 2_000);
 });
 
-test("savings while renting reduce the loan you need later", () => {
-  const without = evaluateWaiting({
-    ...waitBase,
-    crashDepthPercent: 20,
-    monthsToBottom: 36,
-    rateAtBottom: 0.06,
-    monthlySavings: 0,
-  });
-  const withSaving = evaluateWaiting({
-    ...waitBase,
-    crashDepthPercent: 20,
-    monthsToBottom: 36,
-    rateAtBottom: 0.06,
-    monthlySavings: 2_000,
-  });
-  assert.ok(withSaving.buyLater.loan < without.buyLater.loan);
-  assert.ok(withSaving.monthlySaving > without.monthlySaving);
+test("there is no separate savings stream and no principal in the cost of waiting", () => {
+  const r = waiting(25, 36, 0.06) as unknown as Record<string, unknown>;
+  assert.ok(!("monthlySavings" in r));
+  assert.ok(!("equityBuiltIfBuyingNow" in r));
+});
+
+test("the waiting chart ends where the result says it does", () => {
+  const months = 36;
+  const r = waiting(25, months, 0.06);
+  const path = waitingPath(r);
+  assert.ok(Math.abs(path.find((p) => p.month === months)!.value - r.positionAtBottom) < 1);
+  assert.ok(Math.abs(path[path.length - 1]!.value - r.positionAtHorizon) < 1);
+  assert.equal(path[0]!.month, 0);
 });
 
 test("historical context ships its caveats alongside its numbers", () => {
@@ -500,35 +500,3 @@ test("the caveat says each thing once", () => {
   assert.equal(mentions, 1, `"median household income" appears ${mentions} times`);
 });
 
-test("the waiting chart's zero crossing matches the reported break-even", () => {
-  // The chart is built from the same scalars as the cards, so its recovery
-  // line must cross zero at exactly monthsToBottom + breakevenMonths. If it
-  // did not, the plot would contradict the verdict beside it.
-  const months = 36;
-  const r = evaluateWaiting({ ...waitBase, crashDepthPercent: 25, monthsToBottom: months, rateAtBottom: 0.05 });
-  assert.ok(r.breakevenMonths !== null, "this scenario should break even");
-  const path = waitingPath(r, months);
-
-  // At the bottom, the position is exactly minus the rent burned.
-  const atBottom = path.find((p) => p.month === months)!;
-  assert.ok(Math.abs(atBottom.value + r.rentPaidWhileWaiting) < 1, "position at the bottom is -rent");
-
-  // The zero crossing sits at the bottom plus the break-even.
-  const expectedCross = months + r.breakevenMonths!;
-  const crossIdx = path.findIndex((p, i) => i > 0 && path[i - 1]!.value < 0 && p.value >= 0);
-  assert.ok(crossIdx > 0, "the line must cross zero");
-  assert.ok(Math.abs(crossIdx - expectedCross) <= 1.5, `crossing at ${crossIdx}, expected ~${expectedCross.toFixed(0)}`);
-});
-
-test("when the monthly saving is negative, the waiting chart never recovers", () => {
-  // The 'price is not payment' case: the rate at the bottom eats the discount.
-  const months = 36;
-  const r = evaluateWaiting({ ...waitBase, crashDepthPercent: 10, monthsToBottom: months, rateAtBottom: 0.11 });
-  assert.ok(r.monthlySaving <= 0, "this scenario should not save monthly");
-  const path = waitingPath(r, months);
-  // After the bottom, the line only falls further.
-  const after = path.filter((p) => p.month > months);
-  for (let i = 1; i < after.length; i++) {
-    assert.ok(after[i]!.value <= after[i - 1]!.value + 1, "position must not climb when saving is non-positive");
-  }
-});

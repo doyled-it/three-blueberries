@@ -21,6 +21,8 @@ import { balanceAfter, monthlyPayment } from "./amortization.ts";
 import { DEFAULT_COUNTY, historyFor, yearsBetween } from "./data/history.ts";
 import { CA_MEDIAN_INCOME } from "./data/signals.ts";
 import type { CaCounty } from "./data/ca-loan-limits.ts";
+import type { TaxYear } from "./data/federal-tax.ts";
+import { ownerTaxRelief, type FilingStatus } from "./data/income-tax.ts";
 
 /**
  * Long-run nominal growth in California median household income, derived from the
@@ -90,31 +92,25 @@ export interface RentVsBuyInput {
   sellingCostRate: number;
 
   /**
-   * Combined marginal tax rate, for the mortgage interest deduction. Set to 0 to
-   * exclude it.
+   * Who is paying the tax, so owning's relief can be worked out from the
+   * schedules (lib/data/income-tax.ts). Omit it to leave the relief out.
    *
-   * This is a real and large subsidy that most rent-versus-buy comparisons skip,
-   * including earlier versions of this one. Interest on the first $750,000 of
-   * acquisition debt is deductible, and for a California earner in the 32%
-   * federal bracket the combined marginal rate is around 40%. On an $800,000 loan
-   * that is roughly $20,000 a year, which is worth several hundred thousand
-   * dollars of purchase price.
-   *
-   * Worth saying plainly: this is the tax code paying people to own rather than
-   * rent. It is one of the reasons renting can feel like losing a rigged game.
+   * The relief is the tax bill with the standard deduction minus the bill with
+   * the house itemised, federal and California. Income and the brackets are held
+   * at their first-year values for the whole run.
    */
-  marginalTaxRate?: number;
-
-  /**
-   * Other itemisable deductions, chiefly state income tax and property tax under
-   * the SALT cap. Only the amount by which interest plus these exceeds the
-   * standard deduction produces any benefit.
-   */
-  otherItemizedDeductions?: number;
-  /** Standard deduction to clear. Defaults to the 2026 single-filer figure. */
-  standardDeduction?: number;
+  tax?: OwnerTaxProfile;
 
   years?: number;
+}
+
+export interface OwnerTaxProfile {
+  /** Household wages, taken as adjusted gross income. */
+  grossIncome: number;
+  status: FilingStatus;
+  year: TaxYear;
+  /** Property tax in the first year, in dollars. It grows with `propertyTaxGrowth`. */
+  propertyTax: number;
 }
 
 export interface YearPoint {
@@ -162,6 +158,8 @@ export interface RentVsBuyResult {
     closingCosts: number;
     /** Mortgage interest relief, reported separately rather than netted into a bucket. */
     taxRelief: number;
+    /** Relief as a share of the interest paid: the figure to set beside the result. */
+    taxReliefShareOfInterest: number;
     /** Owner money that built no equity. Equals years[0].buyMoneyBurned. */
     burned: number;
     rentPaid: number;
@@ -170,26 +168,6 @@ export interface RentVsBuyResult {
   };
   verdict: string;
 }
-
-/** Interest is deductible on acquisition debt up to this amount. */
-export const DEDUCTIBLE_DEBT_LIMIT = 750_000;
-
-/**
- * A combined federal plus California marginal rate for a high earner. 32%
- * federal on income above roughly $200k, plus about 9.3% California.
- */
-export const DEFAULT_MARGINAL_TAX_RATE = 0.4;
-
-/**
- * 2026 federal standard deduction, single filer.
- *
- * Itemising only pays for the amount ABOVE this. Granting full marginal relief on
- * every interest dollar overstated the subsidy for anyone whose deductions do not
- * clear the threshold, which is most households at moderate loan sizes. High
- * earners in California usually clear it on state and property tax alone, but the
- * model must not assume that.
- */
-export const STANDARD_DEDUCTION_SINGLE = 16_100;
 
 const DEFAULTS = {
   homeAppreciation: 0.035,
@@ -220,12 +198,17 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
   let rentBurned = 0;
 
   const monthlyReturn = Math.pow(1 + input.investmentReturn, 1 / 12) - 1;
-  const taxRate = input.marginalTaxRate ?? 0;
-  const otherItemized = input.otherItemizedDeductions ?? 0;
-  const standardDeduction = input.standardDeduction ?? STANDARD_DEDUCTION_SINGLE;
-  // Only interest on the first $750,000 of acquisition debt is deductible.
-  const deductibleShare =
-    input.loanAmount > 0 ? Math.min(input.loanAmount, DEDUCTIBLE_DEBT_LIMIT) / input.loanAmount : 0;
+  const reliefFor = (mortgageInterest: number, yearIndex: number) =>
+    input.tax
+      ? ownerTaxRelief({
+          grossIncome: input.tax.grossIncome,
+          status: input.tax.status,
+          year: input.tax.year,
+          loanAmount: input.loanAmount,
+          mortgageInterest,
+          propertyTax: input.tax.propertyTax * Math.pow(1 + input.propertyTaxGrowth, yearIndex),
+        }).total
+      : 0;
 
   for (let year = 1; year <= years; year++) {
     const startBalance = balanceAfter(input.loanAmount, input.interestRate, input.termYears, (year - 1) * 12);
@@ -239,12 +222,7 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
     const maintenance = homeValue * maintenanceRate * 12;
     const carryingAnnual = carrying * 12;
 
-    // Only the portion of itemised deductions ABOVE the standard deduction is
-    // worth anything, and the interest is the marginal piece.
-    const deductibleInterest = interestPaid * deductibleShare;
-    const itemizedTotal = deductibleInterest + otherItemized;
-    const benefitBase = Math.max(0, Math.min(deductibleInterest, itemizedTotal - standardDeduction));
-    const taxRelief = benefitBase * taxRate;
+    const taxRelief = reliefFor(interestPaid, year - 1);
     const monthlyRelief = taxRelief / 12;
 
     for (let m = 0; m < 12; m++) {
@@ -308,9 +286,7 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
   const firstYearBalance = balanceAfter(input.loanAmount, input.interestRate, input.termYears, 12);
   const principal1 = Math.max(input.loanAmount - firstYearBalance, 0);
   const interest1 = Math.max(pi * 12 - principal1, 0);
-  const deductibleInterest1 = interest1 * deductibleShare;
-  const relief1 =
-    Math.max(0, Math.min(deductibleInterest1, deductibleInterest1 + otherItemized - standardDeduction)) * taxRate;
+  const relief1 = reliefFor(interest1, 0);
   // Carrying stays GROSS of relief. Netting it here made the figure the UI
   // labels "tax, insurance and upkeep" disagree with the itemised payment panel
   // by an order of magnitude, and double-counted the relief in `burned`.
@@ -363,6 +339,7 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
       mortgageInsurance: miYearOne,
       closingCosts: input.closingCosts,
       taxRelief: relief1,
+      taxReliefShareOfInterest: interest1 > 0 ? relief1 / interest1 : 0,
       burned: burned1,
       rentPaid: rent1,
       burnedMoreThanRent: burned1 - rent1,
@@ -609,6 +586,7 @@ export function atPrice(
     // Mortgage insurance has to be charged here too. Omitting it let the price
     // sweep pass a house that the itemised panel failed, on the same screen.
     monthlyMortgageInsurance: ((costs.mortgageInsuranceRate ?? 0) * loan) / 12,
+    ...(base.tax ? { tax: { ...base.tax, propertyTax: price * costs.carryingRate } } : {}),
     mortgageInsuranceEndsMonth: costs.mortgageInsuranceEndsMonth ?? null,
     ...(years ? { years } : {}),
   });
@@ -724,6 +702,7 @@ function scenarioAtPrice(
     monthlyCarryingCosts: (price * costs.carryingRate) / 12 + costs.fixedMonthly,
     monthlyMaintenance: (price * costs.maintenanceRate) / 12,
     monthlyMortgageInsurance: ((costs.mortgageInsuranceRate ?? 0) * loan) / 12,
+    ...(base.tax ? { tax: { ...base.tax, propertyTax: price * costs.carryingRate } } : {}),
     mortgageInsuranceEndsMonth: costs.mortgageInsuranceEndsMonth ?? null,
   });
 }
