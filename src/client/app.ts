@@ -8,6 +8,7 @@
 import { evaluateScenario } from "../../lib/mortgage.ts";
 import { maxAffordablePrice } from "../../lib/affordability.ts";
 import { CA_COUNTIES } from "../../lib/data/ca-loan-limits.ts";
+import { localIsoDate } from "../../lib/limit-year.ts";
 import {
   caretAfterFormat,
   countDigits,
@@ -160,6 +161,9 @@ function readInput(): ScenarioInput {
     rateIsUserSupplied: $<HTMLInputElement>("interestRate").dataset["touched"] === "1",
     creditScore: num("creditScore", 740),
     county: $<HTMLSelectElement>("county").value as CaCounty,
+    // The visitor's local day picks the year of loan limits, so the page is
+    // right on both sides of 1 January without a redeploy.
+    asOf: localIsoDate(new Date()),
     claimHomeownersExemption: $<HTMLInputElement>("homeownersExemption").checked,
     propertyTaxRate: taxRatePercent === undefined ? undefined : taxRatePercent / 100,
     insuranceAnnual: optionalNum("insuranceAnnual"),
@@ -350,7 +354,7 @@ function render(): void {
                     afford.bindingConstraint === "residual-income"
                       ? "VA residual income"
                       : afford.bindingConstraint === "fha-limit"
-                        ? `FHA's loan limit for this county, not your income`
+                        ? `FHA's ${afford.scenario.loan.limitYear} loan limit for this county, not your income`
                         : "debt-to-income"
                   }`
             }. Needs ${money(afford.cashRequired)} cash` +

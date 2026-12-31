@@ -57,6 +57,7 @@ function scenarioFor(county: CaCounty, options: SurfaceOptions = {}): ScenarioIn
     termYears: 30,
     interestRate: 0.0666,
     creditScore: 740,
+    asOf: "2026-12-31",
     county,
     claimHomeownersExemption: true,
     hoaMonthly: 0,

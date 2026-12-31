@@ -229,13 +229,23 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       </mrow>
     </math>
     <p>
-      FHFA floors at the full baseline; FHA floors at 65% of it. Below the ceiling the two diverge hard:
-      <strong>Stanislaus is $832,750 conforming and $545,100 FHA.</strong> Over its limit an FHA loan is not a
-      jumbo; it is simply not an FHA loan, and the engine carries both limits on every scenario so it can never
-      grab the wrong one.
+      FHFA floors at the full baseline; FHA floors at 65% of it. The baseline is $832,750 for 2026 and $855,400
+      for 2027. The FHA floor is $541,287 for 2026 and $556,010 for 2027, and the ceiling is $1,249,125 for 2026
+      and $1,283,100 for 2027. Below the ceiling the two diverge hard:
+      <strong>in 2026 Stanislaus is $832,750 conforming and $545,100 FHA; in 2027 it is $855,400 conforming and
+      $556,010 FHA.</strong> Over its limit an FHA loan is not a jumbo; it is simply not an FHA loan, and the
+      engine carries both limits on every scenario so it can never grab the wrong one.
+    </p>
+    <p>
+      Which year the calculator uses depends on the date on your device. Through 31 December 2026 it uses the 2026
+      limits and, if a loan is over one of them but within the published 2027 limit, says what the limit becomes on
+      1 January 2027. From 1 January 2027 it uses the 2027 limits. After 31 December 2027 it keeps using the 2027
+      limits and says that newer limits may exist than the ones it has. FHFA's FAQ says the new conforming limit
+      takes effect on January 1 of the following year. HUD says its 2027 limits are effective for FHA case numbers
+      assigned on or after January 1, 2027.
     </p>
     <p class="source">
-      FHFA county file; HUD CHUMS master file.
+      FHFA county files for 2026 and 2027; HUD CHUMS master files for 2026 and 2027; HUD press release 26-103.
       <a href="{{ site.repo.url }}/blob/main/lib/data/ca-fha-limits.ts">ca-fha-limits.ts</a>
     </p>
   </section>

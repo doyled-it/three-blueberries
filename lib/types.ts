@@ -1,5 +1,5 @@
 import type { SourceId } from "./data/sources.ts";
-import type { CaCounty } from "./data/ca-loan-limits.ts";
+import type { CaCounty, LoanLimitYear } from "./data/ca-loan-limits.ts";
 
 export type LoanType = "conventional" | "fha" | "va" | "jumbo";
 
@@ -71,6 +71,12 @@ export interface ScenarioInput {
   rateIsUserSupplied?: boolean;
   creditScore: number;
   county: CaCounty;
+  /**
+   * The calendar day the answer is for, YYYY-MM-DD. The browser passes the
+   * visitor's local date; tests pass an explicit one. It picks which year's
+   * loan limits apply (lib/limit-year.ts). The engine never reads the clock.
+   */
+  asOf: string;
 
   /** Annual property tax rate as a decimal. Omit to use the county default. */
   propertyTaxRate?: number;
@@ -106,6 +112,10 @@ export interface LoanFacts {
   /** Upfront fee paid in cash at closing instead of financed. */
   upfrontFeePaidInCash: number;
   ltv: number;
+  /** Which year's loan limits the figures below are from. */
+  limitYear: LoanLimitYear;
+  /** True when the date is past the last year this page has limits for. */
+  newerLimitsMayExist: boolean;
   conformingLimit: number;
   exceedsConformingLimit: boolean;
   /**
@@ -116,6 +126,19 @@ export interface LoanFacts {
   fhaLimit: number;
   /** Only meaningful for an FHA loan. Over this, it is not an FHA loan at all. */
   exceedsFhaLimit: boolean;
+  /** FHA's national floor and ceiling for a one-unit property, for `limitYear`. */
+  fhaFloor: number;
+  fhaCeiling: number;
+  /**
+   * The next year's published limits for this county, set only when the date is
+   * still in `limitYear` and the page already has the next year's tables. Used to
+   * say what a limit becomes on 1 January.
+   */
+  nextYear: {
+    year: LoanLimitYear;
+    conformingLimit: number;
+    fhaLimit: number;
+  } | null;
 }
 
 export interface MortgageInsuranceResult {

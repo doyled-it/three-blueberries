@@ -13,6 +13,7 @@ function scenario(overrides: Partial<ScenarioInput> = {}): ScenarioInput {
     termYears: 30,
     interestRate: 0.0666,
     creditScore: 760,
+    asOf: "2026-12-31",
     county: "San Diego",
     claimHomeownersExemption: true,
     hoaMonthly: 0,

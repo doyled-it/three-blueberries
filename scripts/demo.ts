@@ -11,6 +11,7 @@ const base: ScenarioInput = {
   termYears: 30,
   interestRate: 0.0666,
   creditScore: 740,
+  asOf: "2026-12-31",
   county: "San Diego",
   claimHomeownersExemption: true,
   hoaMonthly: 0,
@@ -70,6 +71,7 @@ show("FHA, 3.5% down, 680 score", {
   loanType: "fha",
   downPayment: { kind: "percent", value: 0.035 },
   creditScore: 680,
+  asOf: "2026-12-31",
 });
 
 const afford = maxAffordablePrice(base);

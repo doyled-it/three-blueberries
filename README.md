@@ -82,16 +82,21 @@ Every constant traces to an entry in `lib/data/sources.ts` with a real `asOf`
 date and an honest `kind`. Several data files are generated rather than typed:
 
 ```
-npm run data:loan-limits   # FHFA conforming limits, annually each November
+npm run data:loan-limits   # FHFA conforming limits, 2026 and 2027, each November adds a year
 npm run data:insurance     # California FAIR Plan by county, quarterly
 npm run data:history       # FHFA by county + Zillow anchors + Census income
-npm run data:fha-limits    # HUD's FHA county limits, annually each December
+npm run data:fha-limits    # HUD's FHA county limits, 2026 and 2027, each December adds a year
 npm run data:fonts         # the two typefaces, so nothing loads from Google
 npm run data:panel         # 20 metros, for the forecaster
 ```
 
 Each generator refuses to write its file if the parse does not reconcile against
 the source. A silent partial parse is worse than a failed run.
+
+Loan limits are kept for two years. The page picks the year from the visitor's own
+date (`lib/limit-year.ts`): 2026 limits through 31 December 2026, 2027 limits from
+1 January 2027, with no redeploy. After 2027 it keeps the 2027 limits and says newer
+limits may exist.
 
 See `CLAUDE.md` for the full design notes, the hard-won decisions, and the bugs
 that must never come back.
@@ -120,14 +125,14 @@ data files, which come from other people and carry their own terms:
 
 | Data | Source | Terms |
 | --- | --- | --- |
-| Conforming loan limits | FHFA | US government work, public domain |
+| Conforming loan limits (2026, 2027) | FHFA | US government work, public domain |
 | Mortgage rates | Freddie Mac PMMS via FRED | free to use with attribution |
 | FAIR Plan by county | California FAIR Plan | published public statistics |
 | Housing units | California Dept of Finance | US state government work |
 | House price history | FHFA (metro + county) | US government work, public domain |
 | Price anchors | Zillow ZHVI | free, non-commercial, attribution |
 | County incomes | Census SAIPE | US government work, public domain |
-| FHA county limits | HUD CHUMS | US government work, public domain |
+| FHA county limits (2026, 2027) | HUD CHUMS | US government work, public domain |
 | Fraunces, IBM Plex Mono | Undercase Type, IBM | SIL Open Font License 1.1 |
 | Forecaster panel | FHFA all-transactions HPI via FRED | US government work, public domain |
 

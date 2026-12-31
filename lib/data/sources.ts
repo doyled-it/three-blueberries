@@ -26,6 +26,8 @@ export interface Source {
   url: string;
   /** When the underlying figure was published or last verified by us. */
   asOf: string;
+  /** When the figure takes effect, for a source that changes on a date. YYYY-MM-DD. */
+  effective?: string;
   kind: SourceKind;
   /** Anything a reader needs to know to not be misled by this source. */
   caveat?: string;
@@ -37,8 +39,25 @@ export const SOURCES = {
     title: "2026 Conforming Loan Limit Values, full county list",
     publisher: "Federal Housing Finance Agency",
     url: "https://www.fhfa.gov/data/conforming-loan-limit",
-    asOf: "2026-01-01",
+    // The news release is dated 25 November 2025.
+    asOf: "2025-11-25",
+    effective: "2026-01-01",
     kind: "published",
+    caveat:
+      "In force from 1 January 2026 until 31 December 2026. FHFA's FAQ says the new limit takes effect on January 1 of the year after the announcement. The full county list is FullCountyLoanLimitList2026_HERA-BASED_FINAL_FLAT.csv on the page linked here.",
+  },
+
+  "fhfa-limits-2027": {
+    id: "fhfa-limits-2027",
+    title: "2027 Conforming Loan Limit Values, full county list",
+    publisher: "Federal Housing Finance Agency",
+    url: "https://www.fhfa.gov/data/conforming-loan-limit",
+    // The news release is dated 24 November 2026.
+    asOf: "2026-11-24",
+    effective: "2027-01-01",
+    kind: "published",
+    caveat:
+      "Announced 24 November 2026: $855,400 baseline and $1,283,100 ceiling for one-unit properties. FHFA's FAQ says the new limit takes effect on January 1 of the following year. The full county list is FullCountyLoanLimitList2027_HERA-BASED_FINAL_FLAT.csv on the page linked here. The page shows these from 1 January 2027, by the visitor's own date.",
   },
 
   "freddie-pmms": {
@@ -69,20 +88,35 @@ export const SOURCES = {
     publisher: "U.S. Department of Housing and Urban Development",
     url: "https://www.hud.gov/sites/dfiles/hudclips/documents/2025-23hsgml.pdf",
     asOf: "2025-12-11",
+    effective: "2026-01-01",
     kind: "published",
     caveat:
-      "Sets the national floor ($541,287, being 65% of the conforming baseline) and ceiling ($1,249,125, being 150% of it) for a one-unit property. The per-county figures come from the CHUMS master file below.",
+      "Sets the 2026 national floor ($541,287, being 65% of the conforming baseline) and ceiling ($1,249,125, being 150% of it) for a one-unit property. The letter says it is effective for case numbers assigned on or after January 1, 2026. The per-county figures come from the CHUMS master file below.",
+  },
+
+  "hud-fha-limits-2027": {
+    id: "hud-fha-limits-2027",
+    title: "HUD's Federal Housing Administration Announces 2027 Loan Limits (press release 26-103)",
+    publisher: "U.S. Department of Housing and Urban Development",
+    url: "https://www.hud.gov/news/hud-no-26-103",
+    asOf: "2026-12-04",
+    effective: "2027-01-01",
+    kind: "published",
+    caveat:
+      "Sets the 2027 one-unit floor ($556,010) and ceiling ($1,283,100). HUD says the new limits are effective for FHA case numbers assigned on or after January 1, 2027, so a loan whose case number was assigned in 2026 is tested against the 2026 limits. This is HUD's announcement; no numbered 2027 Mortgagee Letter was found.",
   },
 
   "hud-chums-fha-limits": {
     id: "hud-chums-fha-limits",
-    title: "CY2026 FHA Forward Mortgage Limits (CHUMS master file)",
+    title: "CY2026 and CY2027 FHA Forward Mortgage Limits (CHUMS master files)",
     publisher: "U.S. Department of Housing and Urban Development",
     url: "https://apps.hud.gov/pub/chums/file_layouts.html",
-    asOf: "2026-01-01",
+    // The date HUD announced the newest year in the file pair.
+    asOf: "2026-12-04",
+    effective: "2027-01-01",
     kind: "published",
     caveat:
-      "FHA's county limits are a DIFFERENT table from FHFA's conforming limits and are frequently much lower: Stanislaus is $832,750 conforming and $545,100 FHA. Both are 115% of the area median sale price capped at 150% of the conforming baseline, but FHFA floors at the baseline while FHA floors at 65% of it. A loan can clear conforming and fail FHA.",
+      "One file per year: cy2026-forward-limits.txt and cy2027-forward-limits.txt on apps.hud.gov/pub/chums. FHA's county limits are a DIFFERENT table from FHFA's conforming limits and are frequently much lower: in 2026 Stanislaus was $832,750 conforming and $545,100 FHA. Both are 115% of the area median sale price capped at 150% of the conforming baseline, but FHFA floors at the baseline while FHA floors at 65% of it. A loan can clear conforming and fail FHA.",
   },
 
   "va-funding-fee": {

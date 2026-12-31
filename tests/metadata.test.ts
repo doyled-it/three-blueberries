@@ -387,6 +387,7 @@ test("every FORMULA_ANCHOR key is a line the engine actually emits", async () =>
     termYears: 30,
     interestRate: 0.0666,
     creditScore: 760,
+    asOf: "2026-12-31",
     county: "San Diego" as const,
     claimHomeownersExemption: true,
     hoaMonthly: 0,

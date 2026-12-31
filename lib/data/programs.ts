@@ -109,14 +109,14 @@ export function fhaMipDurationMonths(ltv: number): number | null {
 // is never a jumbo: over the FHA limit it is simply not an FHA loan.
 //
 // The two tables diverge badly below the ceiling because they have different
-// floors. In Stanislaus the conforming limit is $832,750 and the FHA limit is
-// $545,100, so the old behaviour overstated what FHA will insure by $287,650.
+// floors. In 2026 Stanislaus had a conforming limit of $832,750 and an FHA limit
+// of $545,100, so the old behaviour overstated what FHA would insure by $287,650.
+// Both tables carry one set of figures per year; lib/limit-year.ts picks the year.
 
 export {
-  CA_FHA_LIMITS,
-  FHA_LIMIT_YEAR,
-  FHA_NATIONAL_FLOOR,
-  FHA_NATIONAL_CEILING,
+  CA_FHA_LIMITS_BY_YEAR,
+  FHA_NATIONAL_FLOOR_BY_YEAR,
+  FHA_NATIONAL_CEILING_BY_YEAR,
   fhaLimitFor,
   type FhaCountyLimit,
 } from "./ca-fha-limits.ts";

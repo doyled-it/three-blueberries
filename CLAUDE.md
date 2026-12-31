@@ -74,9 +74,10 @@ lib/                    the engine, pure TypeScript, no DOM, no I/O
   affordability.ts      the engine run backwards (binary search on price)
   recommendation.ts     the "should you buy it" answer: three gates, one verdict
   scenario-bridge.ts    THE ONLY join between a scenario and rent-vs-buy. See below.
+  limit-year.ts         THE ONE PLACE that maps a date to a limit year (2026 or 2027). See below.
   data/
     sources.ts          THE CITATION REGISTRY, every number traces here
-    ca-loan-limits.ts   GENERATED from FHFA. Do not hand-edit.
+    ca-loan-limits.ts   GENERATED from FHFA, one table per year. Do not hand-edit.
     programs.ts         VA funding fee, FHA MIP, PMI bands, DTI ceilings, residual income
     ca-property.ts      Prop 13, county tax rates, insurance + closing cost defaults
     ca-rent-cap.ts      AB 1482 by CPI region, because the cap is not one number
@@ -94,9 +95,9 @@ src/
 worker/index.ts         /api/rates (FRED, KV-cached) + static asset passthrough
 tests/                  node --test, TypeScript run natively via type stripping
 scripts/
-  fetch-loan-limits.mjs regenerates ca-loan-limits.ts from FHFA's CSV
+  fetch-loan-limits.mjs regenerates ca-loan-limits.ts from FHFA's CSVs, every year at once
   fetch_fair_plan.py    regenerates ca-insurance.ts from FAIR Plan PDFs + DOF E-5
-  fetch_fha_limits.py   regenerates ca-fha-limits.ts from HUD's CHUMS master file
+  fetch_fha_limits.py   regenerates ca-fha-limits.ts from HUD's CHUMS master files, every year
   fetch_fonts.py        downloads the two typefaces so nothing is loaded from Google
   fetch_history.py      regenerates history.ts: 58 counties from FHFA + Zillow + Census
   build-client.mjs      esbuild bundle
@@ -174,9 +175,29 @@ reached. **If you can't write that sentence, don't ship the number.** The UI ren
   county limits, in `lib/data/ca-fha-limits.ts`, generated from HUD's CHUMS master file. Both
   agencies set a county at 115% of area median sale price capped at 150% of the conforming
   baseline, but FHFA floors at the baseline and FHA floors at 65% of it, so below the ceiling the
-  two diverge hard: **Stanislaus is $832,750 conforming and $545,100 FHA.** `LoanFacts` carries
-  both `conformingLimit` and `fhaLimit` on every scenario so the FHA branch can never reach for
-  the wrong one again.
+  two diverge hard: **in 2026 Stanislaus is $832,750 conforming and $545,100 FHA; in 2027 it is
+  $855,400 conforming and $556,010 FHA.** `LoanFacts` carries both `conformingLimit` and
+  `fhaLimit` on every scenario so the FHA branch can never reach for the wrong one again.
+- **The limit year follows the date, in one place.** `lib/limit-year.ts` `limitYearFor(date)`
+  turns a `YYYY-MM-DD` into a year: 2026 through 2026-12-31, 2027 from 2027-01-01, and 2027 after
+  that with `newerMayExist` set, which adds a warning that newer limits may exist than the ones
+  the page has. `ScenarioInput.asOf` is that date. The browser passes the visitor's local day
+  (`localIsoDate(new Date())` in `src/client/app.ts`), tests pass an explicit one, and nothing in
+  `lib/` reads the clock. Both tables hold every year, so the static site needs no redeploy on
+  1 January. `LoanFacts` carries `limitYear`, `fhaFloor`, `fhaCeiling` and `nextYear` (the next
+  year's published limits for the county while the date is still in the current year). A 2026
+  warning about a loan over its 2026 limit but within the 2027 one says what the limit becomes
+  on 1 January 2027. FHFA's wording: the new limit "takes effect on January 1 of the following
+  year". HUD's wording: "effective for FHA case numbers assigned on or after January 1, 2027".
+  Static pages (`method.njk`, metadata) name the year of every limit or show both, because they
+  are built once. `tests/limit-year.test.ts` pins both sides of the changeover.
+- **A new year is a data refresh plus one line each.** Add the year's baseline and ceiling to
+  `ANNOUNCED` in `scripts/fetch-loan-limits.mjs` and its floor and ceiling to `YEARS` in
+  `scripts/fetch_fha_limits.py` (both from the agency announcements, never from memory), then run
+  `npm run data:loan-limits` and `npm run data:fha-limits`. Each generator refuses to write unless
+  its parse reconciles with those announced figures. Add the year's sources to `sources.ts`.
+  `CONFORMING_BASELINE` (the 2026 baseline) is deliberately not moved: the FHA annual MIP size
+  threshold reads it and that rule is reviewed separately.
 - **The supplemental tax bill warning fires on every scenario.** It is not modeled numerically
   because that requires the seller's old assessed value, which we don't have. Do not fake it.
 
@@ -350,7 +371,7 @@ The county selector is at the top of the form, so everything reachable from it h
 county-aware, and `tests/counties.test.ts` runs all 58 through the engine, the affordability
 search and the whole rent-versus-buy surface.
 
-**Follows the county:** the conforming loan limit (FHFA, all 58), the property tax rate (24
+**Follows the county:** the conforming loan limit (FHFA, all 58, for the year the date selects), the property tax rate (24
 real ones, 34 on a statewide fallback that warns it is one), the AB 1482 rent ceiling (five CPI
 regions, not one number), and everything downstream of those.
 
@@ -398,7 +419,7 @@ Two related rules the bridge enforces:
 
 | What                   | Source                               | Refresh                                              |
 | ---------------------- | ------------------------------------ | ---------------------------------------------------- |
-| Conforming loan limits | FHFA county CSV                      | `npm run data:loan-limits`, annually each November   |
+| Conforming loan limits | FHFA county CSV, one per year        | `npm run data:loan-limits`, annually each November   |
 | Mortgage rates         | FRED `MORTGAGE30US` / `MORTGAGE15US` | live, KV-cached 12h                                  |
 | FHA MIP                | HUD Mortgagee Letter 2023-05         | still in force; threshold tracks conforming baseline |
 | VA funding fee         | va.gov                               | check annually                                       |
@@ -409,8 +430,10 @@ Two related rules the bridge enforces:
 | FHA county limits      | HUD CHUMS `cy<YEAR>-forward-limits`  | `npm run data:fha-limits`, annually each December   |
 | AB 1482 rent caps      | BLS regional CPI / DIR state CPI     | every May, effective each 1 August                   |
 
-FHFA renames their CSV every year. `scripts/fetch-loan-limits.mjs` has `YEAR` at the top and
-refuses to write the file if it doesn't find exactly 58 California counties.
+FHFA moves their CSV, so take the link from the landing page. `scripts/fetch-loan-limits.mjs` has
+`ANNOUNCED` (one entry per year) at the top and refuses to write the file if it doesn't find exactly
+58 California counties per year, or if the lowest and highest county do not equal the announced
+baseline and ceiling.
 
 Secrets are never in `wrangler.toml`. `npx wrangler secret put FRED_API_KEY`
 (free key: https://fredaccount.stlouisfed.org/apikeys).

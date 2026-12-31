@@ -14,6 +14,7 @@
 
 import { balanceAfter, monthLtvReaches, monthlyPayment, totalInterest } from "./amortization.ts";
 import { conformingLimitFor, CONFORMING_BASELINE } from "./data/ca-loan-limits.ts";
+import { limitYearFor, effectiveDateLabel } from "./limit-year.ts";
 import { fairPlanRisk } from "./insurance.ts";
 import {
   CA_HOMEOWNERS_EXEMPTION,
@@ -27,8 +28,8 @@ import {
 } from "./data/ca-property.ts";
 import {
   DTI_CEILINGS,
-  FHA_NATIONAL_CEILING,
-  FHA_NATIONAL_FLOOR,
+  FHA_NATIONAL_CEILING_BY_YEAR,
+  FHA_NATIONAL_FLOOR_BY_YEAR,
   FHA_UPFRONT_MIP_RATE,
   fhaLimitFor,
   PMI_AUTO_TERMINATION_LTV,
@@ -83,10 +84,19 @@ export function deriveLoanFacts(input: ScenarioInput): LoanFacts {
     else financedUpfrontFee = fee;
   }
 
-  const conformingLimit = conformingLimitFor(input.county);
+  const choice = limitYearFor(input.asOf);
+  const limitYear = choice.year;
+  const conformingLimit = conformingLimitFor(input.county, limitYear);
   // FHA's limit is a different table entirely. Carry it on every scenario so the
   // FHA branch never has to reach for the conforming one by mistake again.
-  const fhaLimit = fhaLimitFor(input.county);
+  const fhaLimit = fhaLimitFor(input.county, limitYear);
+  const nextYear = choice.nextYear
+    ? {
+        year: choice.nextYear,
+        conformingLimit: conformingLimitFor(input.county, choice.nextYear),
+        fhaLimit: fhaLimitFor(input.county, choice.nextYear),
+      }
+    : null;
 
   return {
     basePrice: price,
@@ -99,10 +109,15 @@ export function deriveLoanFacts(input: ScenarioInput): LoanFacts {
     // LTV is measured on the base loan against purchase price, financed upfront
     // fees don't count against you for mortgage insurance pricing.
     ltv: price > 0 ? baseLoanAmount / price : 0,
+    limitYear,
+    newerLimitsMayExist: choice.newerMayExist,
     conformingLimit,
     exceedsConformingLimit: baseLoanAmount > conformingLimit,
     fhaLimit,
     exceedsFhaLimit: baseLoanAmount > fhaLimit,
+    fhaFloor: FHA_NATIONAL_FLOOR_BY_YEAR[limitYear],
+    fhaCeiling: FHA_NATIONAL_CEILING_BY_YEAR[limitYear],
+    nextYear,
   };
 }
 
@@ -477,8 +492,8 @@ function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPaym
   // of whatever market you are in".
   if (input.loanType === "fha") {
     const maxPrice = loan.fhaLimit / 0.965;
-    const atCeiling = loan.fhaLimit >= FHA_NATIONAL_CEILING;
-    const atFloor = loan.fhaLimit <= FHA_NATIONAL_FLOOR;
+    const atCeiling = loan.fhaLimit >= loan.fhaCeiling;
+    const atFloor = loan.fhaLimit <= loan.fhaFloor;
     notes.push(
       `FHA caps your loan at ${money(loan.fhaLimit)} in ${input.county} County, about ${money(maxPrice)} of house at the ` +
         `3.5% minimum down. ` +
@@ -591,29 +606,44 @@ function buildWarnings(input: ScenarioInput, loan: LoanFacts, qualification: Qua
   // had a jumbo, checked against the wrong table entirely.
   if (loan.exceedsConformingLimit && input.loanType !== "va" && input.loanType !== "fha") {
     warnings.push(
-      `At ${money(loan.baseLoanAmount)}, this loan is above the ${money(loan.conformingLimit)} conforming limit for ${input.county} County, ` +
+      `At ${money(loan.baseLoanAmount)}, this loan is above the ${loan.limitYear} conforming limit of ${money(loan.conformingLimit)} for ${input.county} County, ` +
         `which makes it a jumbo. Expect stricter underwriting, a bigger down payment, cash reserves, and a rate that no longer ` +
-        `tracks the conforming market. Putting ${money(loan.baseLoanAmount - loan.conformingLimit)} more down would bring it back under.`
+        `tracks the conforming market. Putting ${money(loan.baseLoanAmount - loan.conformingLimit)} more down would bring it back under.` +
+        (loan.nextYear && loan.baseLoanAmount <= loan.nextYear.conformingLimit
+          ? ` On ${effectiveDateLabel(loan.nextYear.year)} the published conforming limit for ${input.county} County is ` +
+            `${money(loan.nextYear.conformingLimit)}, and this loan would be within it.`
+          : "")
     );
   }
 
   if (input.loanType === "fha" && loan.exceedsFhaLimit) {
     const over = loan.baseLoanAmount - loan.fhaLimit;
     warnings.push(
-      `At ${money(loan.baseLoanAmount)}, this is above FHA's ${money(loan.fhaLimit)} limit for ${input.county} County, so FHA will not ` +
+      `At ${money(loan.baseLoanAmount)}, this is above FHA's ${money(loan.fhaLimit)} limit for ${input.county} County in ${loan.limitYear}, so FHA will not ` +
         `insure it. That is not a jumbo, it is simply not an FHA loan: you would need ${money(over)} more down, or a different ` +
         `program. ` +
         (loan.fhaLimit < loan.conformingLimit
           ? `Note that FHA's limit here is ${money(loan.conformingLimit - loan.fhaLimit)} BELOW the ${money(loan.conformingLimit)} ` +
             `conforming limit, because the two agencies use different floors. A loan can clear conforming and fail FHA.`
-          : `FHA is at its national ceiling of ${money(FHA_NATIONAL_CEILING)} here, which is the most it will insure anywhere.`)
+          : `FHA is at its national ceiling of ${money(loan.fhaCeiling)} here, which is the most it will insure anywhere.`) +
+        (loan.nextYear && loan.baseLoanAmount <= loan.nextYear.fhaLimit
+          ? ` On ${effectiveDateLabel(loan.nextYear.year)} the published FHA limit for ${input.county} County is ` +
+            `${money(loan.nextYear.fhaLimit)}, and this loan would be within it.`
+          : "")
     );
   }
 
   if (input.loanType === "va" && loan.exceedsConformingLimit) {
     warnings.push(
-      `This is above ${input.county} County's conforming limit of ${money(loan.conformingLimit)}, but VA borrowers with full entitlement ` +
+      `This is above ${input.county} County's ${loan.limitYear} conforming limit of ${money(loan.conformingLimit)}, but VA borrowers with full entitlement ` +
         `have had no loan limit since 2020. The limit still matters if your entitlement is partially used.`
+    );
+  }
+
+  if (loan.newerLimitsMayExist) {
+    warnings.push(
+      `The loan limits here are the ${loan.limitYear} ones, the newest this page has. FHFA and HUD publish new limits each ` +
+        `November and December, so newer limits may exist than the ones this page has. Check FHFA and HUD before you rely on a limit.`
     );
   }
 

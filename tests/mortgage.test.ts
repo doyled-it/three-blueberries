@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { evaluateScenario } from "../lib/mortgage.ts";
-import { CONFORMING_BASELINE, conformingLimitFor } from "../lib/data/ca-loan-limits.ts";
+import { CONFORMING_BASELINE, conformingLimitFor as conformingLimitInYear } from "../lib/data/ca-loan-limits.ts";
+
+// These tests pin 2026 figures: ask for 2026 explicitly.
+const conformingLimitFor = (county: Parameters<typeof conformingLimitInYear>[0]) => conformingLimitInYear(county, 2026);
 import type { ScenarioInput } from "../lib/types.ts";
 
 /** A realistic San Diego baseline. Individual tests override what they care about. */
@@ -14,6 +17,7 @@ function scenario(overrides: Partial<ScenarioInput> = {}): ScenarioInput {
     termYears: 30,
     interestRate: 0.0666,
     creditScore: 760,
+    asOf: "2026-12-31",
     county: "San Diego",
     claimHomeownersExemption: true,
     hoaMonthly: 0,
