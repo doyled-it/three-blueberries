@@ -262,6 +262,22 @@ test("an earlier buyer of the same house pays dramatically less", () => {
   assert.ok(c.rateAdvantage > 0 && c.prop13Advantage > 0 && c.priceAdvantage > 0);
 });
 
+test("Minor 2: the homeowners' exemption comes off the visitor's tax and the earlier buyer's, when claimed", () => {
+  const base = {
+    currentPrice: 1_200_000,
+    currentRate: 0.0666,
+    downPercent: 0.2,
+    propertyTaxRate: 0.0115,
+    purchaseMonth: "2019-06",
+    refinancedRate: 0.0275,
+  };
+  const without = compareToCohort(base)!;
+  const claimed = compareToCohort({ ...base, claimHomeownersExemption: true })!;
+  assert.ok(Math.abs(claimed.yourPayment.propertyTax - ((1_200_000 - 7_000) * 0.0115) / 12) < 1e-6, String(claimed.yourPayment.propertyTax));
+  assert.ok(Math.abs(claimed.theirPayment.propertyTax - ((without.assessedValueNow - 7_000) * 0.0115) / 12) < 1e-6);
+  assert.ok(Math.abs(without.yourPayment.propertyTax - (1_200_000 * 0.0115) / 12) < 1e-6, "not claimed: unchanged");
+});
+
 test("the advantage decomposition adds up to the total", () => {
   const c = compareToCohort({
     currentPrice: 1_200_000,

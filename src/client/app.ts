@@ -482,6 +482,7 @@ function renderCohort(input: ScenarioInput): void {
     currentRate: input.interestRate,
     downPercent: 0.2,
     propertyTaxRate: input.propertyTaxRate ?? countyTaxRate(input.county),
+    claimHomeownersExemption: input.claimHomeownersExemption,
   };
 
   // Rural counties are annual and several start in the 1990s, so the cohort
