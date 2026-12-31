@@ -6,14 +6,16 @@
  *
  * A dollar of deposit saves you the mortgage rate. A dollar left invested earns
  * the market. Once the interest deduction is counted, the mortgage rate is not
- * 6.66%, it is 6.66% times (1 minus your marginal rate), which for a California
- * high earner is about 4%. So the question is whether you would rather earn a
- * guaranteed 4% or an expected 7 to 10%.
+ * 6.66%, it is 6.66% times (1 minus the share of interest you get back in tax).
+ * That share comes from the caller: the page does not call this module, and the
+ * relief it shows is worked out in lib/data/income-tax.ts, which is well under a
+ * flat top rate. Whether a guaranteed lower rate beats an expected 7 to 10% is
+ * the question.
  *
  * Which means the deposit is usually set by what the lender requires, not by what
  * is optimal. Put down the least that gets you approved and avoids mortgage
  * insurance, and keep the rest working. Every dollar past that point is a
- * deliberate choice to earn 4% instead of 7%.
+ * deliberate choice to earn the lower rate.
  *
  * The exception that swallows the rule: this only holds if the money genuinely
  * stays invested. For someone who would spend it, a deposit is forced saving and

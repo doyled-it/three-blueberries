@@ -67,6 +67,7 @@ import {
   statutoryRentCap,
 } from "../../lib/rent-vs-buy.ts";
 import { bridgeScenario } from "../../lib/scenario-bridge.ts";
+import { CALIFORNIA_SCHEDULE_YEAR } from "../../lib/data/income-tax.ts";
 import { recommend, raceInputFor, assumptionNote } from "../../lib/recommendation.ts";
 import {
   attachChartHover,
@@ -838,7 +839,10 @@ function renderRentVsBuy(input: ScenarioInput): void {
       <span class="stat__note">
         ${money(f.closingCosts)} closing costs, ${money(f.interestPaid)} interest,
         ${money(f.carryingAndMaintenance)} tax, insurance and upkeep${f.mortgageInsurance > 0 ? `, ${money(f.mortgageInsurance)} mortgage insurance` : ""},
-        less ${money(f.taxRelief)} of mortgage interest relief. None of it is equity.
+        less ${money(f.taxRelief)} of tax relief (${Math.round(r.firstYear.taxReliefShareOfInterest * 100)}% of the first year's interest;
+        ${bridge.itemised.tax?.status === "marriedFilingJointly" ? "married filing jointly" : "filing single"},
+        ${bridge.itemised.tax?.year} federal and ${CALIFORNIA_SCHEDULE_YEAR} California tables, tax with the house minus tax without it).
+        None of it is equity.
       </span>
     </div>
     <div class="stat">
@@ -1183,7 +1187,8 @@ function renderRentVsBuy(input: ScenarioInput): void {
   // has to follow the county selector like everything else in this panel.
   const capRegion = rentCapRegionFor(input.county);
   $("rentCapNote").textContent =
-    `Where the blue line sits below the orange one, buying wins over your horizon. California caps annual rent ` +
+    `Where the blue line sits below the orange one, owning has cost less so far. That can reverse: see the ` +
+    `ownership window above. California caps annual rent ` +
     `increases at ${pct(statutoryRentCap(input.county), 1)} in ${input.county} County under AB 1482 ` +
     `(5% plus the CPI for ${capRegion.label}, never above 10%), for increases taking effect from 1 August 2026 to ` +
     `31 July 2027. That is a ceiling, not a forecast.`;
