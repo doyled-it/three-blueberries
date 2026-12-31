@@ -10,16 +10,16 @@ Live at **[blueberries.doyled-it.com](https://blueberries.doyled-it.com)**.
 
 ## The idea
 
-Every mortgage calculator on the internet is a lead-capture form built by someone
-who wants to sell you a loan, and many of them leave things out: Mello-Roos, the
-supplemental tax bill, what insurance actually costs in California now, the fact
-that FHA mortgage insurance can last the whole loan, the difference between what a lender
-counts and what actually leaves your bank account.
+A mortgage calculator run as a lead form wants to sell you a loan. This one has
+no form to fill in. It counts Mello-Roos, shows what the California FAIR Plan
+charges, warns about the supplemental tax bill (which it does not model), says
+when FHA mortgage insurance lasts the whole loan, and separates what a lender
+counts from what actually leaves your bank account.
 
 So the engine returns **two totals**, and the gap between them is the product:
 
 - **Lender total.** Principal, interest, tax, insurance, mortgage insurance, HOA,
-  Mello-Roos. What underwriting counts, and what every other calculator shows you.
+  Mello-Roos. What underwriting counts.
 - **True total.** All of that plus the maintenance reserve. What actually leaves
   your account.
 
@@ -27,7 +27,7 @@ Every line carries a plain-English sentence explaining how the number was reache
 and a citation to the agency that sets it. Anything estimated says so, in the UI,
 not in a comment.
 
-Beyond the payment it answers the questions the calculators do not: can you
+Beyond the payment it answers the questions a payment figure does not: can you
 actually buy it, should you, what happens if you wait for a crash, why everyone
 else seems to manage, and why it is this hard. It also ships a housing forecaster
 that does not work, displayed underneath its own track record, on purpose.
