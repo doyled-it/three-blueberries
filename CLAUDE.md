@@ -454,6 +454,16 @@ visitor's IP, user agent and referrer to an ad company on every view, under a fo
 snippet, a CDN script, or a font link to get around a build problem.** The test will fail, and it
 is meant to.
 
+**The markup alone does not keep that promise.** Cloudflare rewrites HTML at the edge: it added
+its Web Analytics beacon and bot-detection scripts to the live page. `src/_headers` stops it,
+with `Cache-Control: no-transform` on every HTML page (add new pages there) and a CSP that only
+allows this origin. `no-transform` also switches off edge compression, so it is not set on assets.
+`tests/headers.test.ts` pins both. Network Error Logging is a zone setting in the dashboard and
+cannot be controlled from the repo.
+
+**A scenario link carries its values after the `#`**, which the browser does not send. Never put
+a form value in the query or in a request.
+
 ### Charts
 
 `src/client/chart.ts` is a dependency-free SVG line chart. **Never make this a dual-axis chart**,
@@ -541,7 +551,8 @@ else does.
 
 ## 7a. Licensing
 
-**AGPL-3.0-only**, in `LICENSE`, fetched verbatim from gnu.org. Chosen over GPL because
+**AGPL-3.0-only with the Commons Clause**, in `LICENSE`. The Commons Clause forbids selling,
+so the project is source-available: never call it open source. AGPL chosen over GPL because
 almost nobody distributes a web app: they run it on a server and hand you HTML, which plain
 GPL says nothing about. AGPL section 13 is the clause that reaches a modified version running
 as a website.
