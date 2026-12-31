@@ -26,7 +26,7 @@
  */
 
 import type { Qualification, ScenarioInput, ScenarioResult } from "./types.ts";
-import type { DecisionThresholds, SavingsRaceInput } from "./rent-vs-buy.ts";
+import type { DecisionThresholds, SavingsRaceInput, SavingsRaceResult } from "./rent-vs-buy.ts";
 import { savingsRace, LONG_RUN_WAGE_GROWTH } from "./rent-vs-buy.ts";
 import { DTI_CEILINGS, aboveCeilingClause } from "./data/programs.ts";
 
@@ -89,6 +89,14 @@ export function raceInputFor(
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const pct = (n: number, places = 1) => `${(n * 100).toFixed(places)}%`;
+
+/** The line under "Time to get there" in the savings panel. */
+export function raceNote(race: SavingsRaceResult): string {
+  if (race.priceThen) return `The house costs ${money(race.priceThen)} by then.`;
+  return race.losingGround
+    ? "The target moves faster than you save."
+    : "Saving does not reach it within the thirty years this page models.";
+}
 
 /**
  * The assumptions behind a "years until you can afford it" figure, and what
@@ -347,12 +355,18 @@ export function recommend(
           `${money(race.cashNeededThen ?? 0)} in cash at closing.${rentNote}`
     );
 
+    // Past thirty years is not the same as losing ground: savings can outgrow
+    // the deposit in year one and still never catch it.
+    const never = race.losingGround
+      ? "the deposit is pulling away faster than you save"
+      : "saving does not reach the deposit within the thirty years this page models";
+
     return finish(
       race.yearsToAfford === null ? "no" : "not-yet",
       orNever(
         cashWithRatio(
           (race.yearsToAfford === null
-            ? `Not this house. ${aboveCeilingOnly ? "The" : `${isVa ? dtiPass : "Your debt-to-income is within the ceiling"}, but the`} deposit is pulling away faster than you save, ` +
+            ? `Not this house. ${aboveCeilingOnly ? never.charAt(0).toUpperCase() + never.slice(1) : `${isVa ? dtiPass : "Your debt-to-income is within the ceiling"}, but ${never}`}, ` +
               `and the gap is ${money(cashShort)}. `
             : `Not yet, and the gap is ${money(cashShort)}. On your current saving that is about ` +
               `${race.yearsToAfford} year${race.yearsToAfford === 1 ? "" : "s"} away. `) + assumptionNote(raceInput)

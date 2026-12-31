@@ -73,7 +73,7 @@ import {
 import { bridgeScenario } from "../../lib/scenario-bridge.ts";
 import { longDate, recordPeriod, type LatestRate } from "../../lib/latest-rate.ts";
 import { CALIFORNIA_ITEMISED_LIMIT_YEAR, CALIFORNIA_SCHEDULE_YEAR } from "../../lib/data/income-tax.ts";
-import { recommend, dtiCard, incomeCard, raceInputFor, assumptionNote } from "../../lib/recommendation.ts";
+import { recommend, dtiCard, incomeCard, raceInputFor, raceNote, assumptionNote } from "../../lib/recommendation.ts";
 import {
   attachChartHover,
   attachStackHover,
@@ -1231,9 +1231,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
     <div class="stat ${race.losingGround ? "stat--fail" : "stat--pass"}">
       <span class="stat__label">Time to get there</span>
       <span class="stat__value">${race.yearsToAfford ? race.yearsToAfford + " yr" : "never"}</span>
-      <span class="stat__note">${
-        race.priceThen ? `The house costs ${money(race.priceThen)} by then.` : "The target moves faster than you save."
-      }</span>
+      <span class="stat__note">${raceNote(race)}</span>
     </div>
     <div class="stat ${race.losingGround ? "stat--fail" : "stat--pass"}">
       <span class="stat__label">The race</span>

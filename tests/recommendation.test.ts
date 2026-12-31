@@ -11,8 +11,8 @@ import assert from "node:assert/strict";
 
 import { evaluateScenario } from "../lib/mortgage.ts";
 import { bridgeScenario } from "../lib/scenario-bridge.ts";
-import { decide, compareRentVsBuy } from "../lib/rent-vs-buy.ts";
-import { recommend, dtiCard, incomeCard, type SavingsPosition } from "../lib/recommendation.ts";
+import { decide, compareRentVsBuy, savingsRace } from "../lib/rent-vs-buy.ts";
+import { recommend, dtiCard, incomeCard, raceInputFor, raceNote, type SavingsPosition } from "../lib/recommendation.ts";
 import { CA_COUNTIES, type CaCounty } from "../lib/data/ca-loan-limits.ts";
 import type { ScenarioInput } from "../lib/types.ts";
 
@@ -750,4 +750,23 @@ test("4-1: every income the card names is rounded up and passes when typed back"
     const typed = evaluateScenario({ ...input, household: { ...input.household, grossAnnualIncomes: [named] } });
     assert.ok(typed.qualification.passesDti, `${loanType}: ${named} does not pass`);
   }
+});
+
+const NO_RETURN: SavingsPosition = { ...FLUSH, currentSavings: 40_000, monthlySavings: 2_000, savingsReturn: 0 };
+
+test("4-3: a cash No does not say the deposit is pulling away while first-year savings outgrow it", () => {
+  const { rec, result } = recFor(BASE_INPUT, NO_RETURN);
+  const race = savingsRace(raceInputFor(BASE_INPUT, result, NO_RETURN, 0.065));
+  assert.equal(race.yearsToAfford, null);
+  assert.equal(race.losingGround, false);
+  assert.equal(rec.answer, "no");
+  assert.match(rec.headline, /saving does not reach the deposit within the thirty years this page models/);
+  assert.doesNotMatch(rec.headline, /pulling away|faster than you save/);
+  assert.equal(raceNote(race), "Saving does not reach it within the thirty years this page models.");
+});
+
+test("4-3: the deposit is still said to pull away when it outgrows first-year saving", () => {
+  const { rec, result } = recFor(BASE_INPUT, BROKE);
+  assert.match(rec.headline, /the deposit is pulling away faster than you save/);
+  assert.equal(raceNote(savingsRace(raceInputFor(BASE_INPUT, result, BROKE, 0.065))), "The target moves faster than you save.");
 });
