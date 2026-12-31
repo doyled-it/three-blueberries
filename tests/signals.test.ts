@@ -181,10 +181,11 @@ test("preset copy never claims a decline count the county does not have", () => 
   }
 });
 
-test("the recession scenario cites a real published forecast rather than a round number", () => {
+test("the recession scenario is labelled a scenario and attributes its depth to no outside forecaster", () => {
   const r = crashPresets().find((p) => p.id === "recession")!;
-  assert.match(r.basis, /Moody's/);
-  assert.ok(r.depthPercent >= 15 && r.depthPercent <= 20, "should sit in the published 15-20% band");
+  assert.doesNotMatch(r.basis, /Moody|consensus|forecasters?\b/i, "no attribution we cannot cite");
+  assert.match(r.basis, /plausible bear case/i);
+  assert.ok(r.depthPercent >= 15 && r.depthPercent <= 20, "should sit in the 15-20% band");
 });
 
 // The basis used to quote "74 months, twice as long as 2006-09". San Diego's own

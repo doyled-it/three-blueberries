@@ -97,9 +97,9 @@ export function estimateInsuranceAnnual(purchasePrice: number): number {
 
 /**
  * Buyer closing costs as a fraction of purchase price, excluding the down
- * payment and any financed upfront loan fee. California buyers typically land
- * between 2% and 5%; escrow is customarily split with the seller in most of the
- * state. We default to the low-middle because the biggest single item, points,
+ * payment and any financed upfront loan fee. A commonly quoted range is
+ * 2% to 5%, with no primary source; who pays which fee varies by county and by
+ * negotiation. We default to the low-middle because the biggest single item, points,
  * is optional.
  */
 export const DEFAULT_CLOSING_COST_RATE = 0.025;

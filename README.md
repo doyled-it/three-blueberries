@@ -34,14 +34,15 @@ that does not work, displayed underneath its own track record, on purpose.
 
 Everything follows the county you pick, including fifty years of that county's own
 price history. The sharpest thing it found: **the better a California county pays,
-the less affordable its housing** (r = +0.71). Affordability did not leave the
-state, it relocated to where the work is not.
+the less affordable its housing** (r = +0.71, 2023 income data). The counties that
+pay the most are also the ones where a home costs the most multiples of income.
+This is a one-year comparison of 58 counties, not proof of cause.
 
 ## Running it
 
 ```
 npm install
-npm test          # 304 tests, under a second, no framework
+npm test          # the whole suite, node:test, no framework
 npm run dev       # eleventy on :8080 (no /api, the rate fetch falls back)
 npm run typecheck
 npm run build
