@@ -9,8 +9,8 @@ Context for any future session working on this project. Read this first.
 A California home-buying calculator that refuses to lie by omission.
 
 The name is the boomer-housing meme: a house for a firm handshake and three blueberries.
-The premise is that every mortgage calculator on the internet is a lead-capture form built
-by someone who wants to sell you a loan, and all of them leave things out, Mello-Roos,
+The premise is that a mortgage calculator run as a lead form wants to sell you a loan,
+and that many calculators leave things out: Mello-Roos,
 the supplemental tax bill, what insurance actually costs in California now, the fact that
 FHA mortgage insurance never goes away, the difference between what a lender counts and
 what actually leaves your bank account.
@@ -133,7 +133,7 @@ The worker needs its own tsconfig because `@cloudflare/workers-types` conflicts 
 The engine returns **two totals**, and the gap between them is the whole product:
 
 - `lenderMonthlyTotal`: P&I + tax + insurance + MI + HOA + Mello-Roos. What underwriting
-  counts, and what every other calculator shows you.
+  counts.
 - `trueMonthlyTotal`, the above plus the maintenance reserve. What actually leaves your account.
 
 `LENDER_COUNTED_KEYS` in `mortgage.ts` is what draws that line. Anything added to the model
@@ -150,7 +150,7 @@ reached. **If you can't write that sentence, don't ship the number.** The UI ren
 
 - **Mello-Roos is modeled as its own line, never folded into the tax rate.** County rates in
   `ca-property.ts` are ad valorem only. Folding CFD into the rate would double-count and
-  would hide the single most invisible cost in California new construction.
+  would hide a cost that is easy to miss in California new construction.
 - **LTV is measured on the base loan against purchase price**, before any financed UFMIP or
   VA funding fee. That's how mortgage insurance is actually priced; rolling the fee in does
   not push you into a worse MI band.

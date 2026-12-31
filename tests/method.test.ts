@@ -252,6 +252,7 @@ test("after the last year on file, the warning covers the tax figures as well as
 test("the page reads today's date once", () => {
   const app = read("src/client/app.ts");
   assert.equal((app.match(/localIsoDate\(/g) ?? []).length, 1);
+  assert.equal((app.match(/new Date\(\)/g) ?? []).length, 1, "the printed report date must use it too");
   assert.match(app, /^const TODAY = localIsoDate\(new Date\(\)\);$/m);
 });
 
@@ -265,4 +266,16 @@ test("sentences the audit could not support are gone", () => {
     ["README.md", /including fifty years/],
   ];
   for (const [path, pattern] of gone) assert.doesNotMatch(read(path), pattern, path);
+});
+
+test("the VA sources agree, and the military adjustment the page leaves out is stated", () => {
+  assert.doesNotMatch(read("src/method.njk"), /M26-7/);
+  assert.match(read("src/method.njk"), /38 CFR 36\.4340\(e\)/);
+  assert.match(read("lib/data/sources.ts"), /at least 5% .*military base.*does not apply/s);
+});
+
+test("maintainer notes make no claim about every other calculator", () => {
+  for (const path of ["CLAUDE.md", "lib/data/federal-tax.ts"]) {
+    assert.doesNotMatch(read(path), /every\s+(?:\*\s+)?(?:other )?mortgage calculator|every other\s+calculator|most invisible/i, path);
+  }
 });

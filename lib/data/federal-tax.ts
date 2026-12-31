@@ -1,8 +1,8 @@
 /**
  * The federal tax parameters that decide whether a mortgage is subsidised.
  *
- * Every mortgage calculator that mentions the interest deduction assumes you get
- * full marginal relief on every dollar of interest. Almost nobody does. You only
+ * Multiplying all the mortgage interest by your tax rate assumes full marginal relief
+ * on every dollar. Almost nobody gets that. You only
  * benefit by the amount your itemised deductions exceed the standard deduction,
  * and the largest of those other deductions, state and local tax, is capped.
  *

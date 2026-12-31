@@ -260,7 +260,7 @@ function renderPrintReport(input: ScenarioInput, result: ScenarioResult): void {
   // and safe; the form-derived strings are escaped.
   const loan = escapeHtml(LOAN_LABEL[input.loanType] ?? input.loanType);
   const county = escapeHtml(input.county);
-  const today = escapeHtml(new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
+  const today = escapeHtml(new Date(`${TODAY}T00:00:00`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
 
   const facts: [string, string][] = [
     ["Purchase price", money(price)],

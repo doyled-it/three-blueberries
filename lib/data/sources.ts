@@ -163,7 +163,8 @@ export const SOURCES = {
     kind: "statutory",
     caveat:
       "California is in the West region. The minimums depend on family size and on whether the loan is under $80,000, " +
-      "and the addition for each member past five stops at a family of seven.",
+      "and the addition for each member past five stops at a family of seven. The regulation lowers the figure by at least 5% " +
+      "for some active-duty and retired borrowers who will use a nearby military base, which this page does not apply.",
   },
 
   "fannie-b3-6-02": {
