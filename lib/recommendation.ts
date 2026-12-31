@@ -377,6 +377,8 @@ function caveatsFor(input: ScenarioInput, result: ScenarioResult): string[] {
       `income in five years. Those matter as much as the arithmetic.`,
     `The rent-versus-buy half turns on appreciation, investment return and rent growth, none of which anyone knows. ` +
       `Move those sliders and watch how far the answer travels before you trust it.`,
+    `The return on invested money is counted before tax, which favours renting. No tax is taken on a gain when the ` +
+      `house is sold, though the IRS excludes at most $250,000 of it, or $500,000 filing jointly, which favours owning.`,
   ];
 
   // Scenario-specific risks that do not flip the answer but change what you are

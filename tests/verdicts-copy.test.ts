@@ -62,3 +62,10 @@ test("quarter and year averages are not called months, and no unmeasured superla
   }
   assert.doesNotMatch(app, /more than anything you can control/);
 });
+
+test("I3: the two taxes rent-versus-buy leaves out are named, with which way each pushes", () => {
+  for (const text of [read("lib/recommendation.ts"), read("src/method.njk")]) {
+    assert.match(text, /return on invested money is counted before tax, which favours renting/i);
+    assert.match(text, /\$250,000[^.]*\$500,000[\s\S]{0,160}?favours owning/i);
+  }
+});

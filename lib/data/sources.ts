@@ -461,6 +461,17 @@ export const SOURCES = {
       "The typical value of a single-family home in the middle third of the market, not a median of what happened to sell, so it is steadier than a transaction median in the small counties. Used only as the dollar anchor that turns FHFA's unitless index into prices; every ratio on those panels divides it out. Free for non-commercial use with attribution.",
   },
 
+  "irs-home-sale": {
+    id: "irs-home-sale",
+    title: "Publication 523, Selling Your Home",
+    publisher: "Internal Revenue Service",
+    url: "https://www.irs.gov/publications/p523",
+    asOf: "2026-12-31",
+    kind: "statutory",
+    caveat:
+      "Excludes up to $250,000 of gain on a main home, or $500,000 filing jointly, for sellers who meet its eligibility test. The page does not tax a gain above that.",
+  },
+
 } as const satisfies Record<string, Source>;
 
 export type SourceId = keyof typeof SOURCES;
