@@ -779,6 +779,13 @@ function applyAssumptionSet(set: { id: string; homeAppreciation: number; investm
   $("assumptionBasis").textContent = set.basis;
 }
 
+/** Waiting reads the rent-vs-buy assumptions, so the two redraw together. */
+function redrawAssumptionPanels(): void {
+  const input = readInput();
+  renderRentVsBuy(input);
+  renderWaiting(input);
+}
+
 function renderRentVsBuy(input: ScenarioInput): void {
   const result = evaluateScenario(input);
 
@@ -950,7 +957,7 @@ function renderRentVsBuy(input: ScenarioInput): void {
       button.addEventListener("click", () => {
         const set = assumptionSets(readInput().county).find((a) => a.id === button.dataset["assumptions"])!;
         applyAssumptionSet(set);
-        renderRentVsBuy(readInput());
+        redrawAssumptionPanels();
       });
     }
     // Changing the county used to relabel these buttons and rewrite the basis
@@ -1795,7 +1802,7 @@ function init(): void {
 
   // The history panel's own controls re-render only the sections they affect.
   for (const id of ["appreciation", "investReturn", "rentGrowth", "holdYears", "rentalIncome", "excludeRental"]) {
-    $<HTMLInputElement>(id).addEventListener("input", () => renderRentVsBuy(readInput()));
+    $<HTMLInputElement>(id).addEventListener("input", redrawAssumptionPanels);
   }
 
   // The page used to ask for rent twice and default the two to different numbers
