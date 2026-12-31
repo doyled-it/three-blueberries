@@ -117,23 +117,38 @@ test("the footer credits its author and links the source and the tip jar", () =>
   assert.match(footer, /rel="license noopener"/);
 });
 
-test("the licence is AGPL everywhere it is declared, and the text is really AGPL", () => {
+test("the licence is stated as AGPL with the Commons Clause, everywhere it is declared", () => {
   // GPL would not have covered this. Almost nobody distributes a web app, they
   // run it on a server, and only AGPL reaches a modified version doing that.
+  // The Commons Clause on top forbids selling it, so it is source-available,
+  // not open source, and no page may say otherwise.
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { license: string };
-  assert.equal(pkg.license, "AGPL-3.0-only");
+  assert.equal(pkg.license, "SEE LICENSE IN LICENSE");
 
   const licence = fs.readFileSync(path.join(root, "LICENSE"), "utf8");
+  assert.match(licence, /Commons Clause/);
   assert.match(licence, /GNU AFFERO GENERAL PUBLIC LICENSE/);
   assert.match(licence, /Version 3, 19 November 2007/);
   // Section 13 is the whole reason for choosing it: it is the network clause.
   assert.match(licence, /13\. Remote Network Interaction/);
   assert.ok(licence.split("\n").length > 600, "the full text, not a summary");
 
+  const footer = html.match(/<footer[\s\S]*?<\/footer>/)![0]!;
+  assert.match(footer, /Commons Clause/);
+  const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+  assert.match(readme, /Commons Clause/);
+
   const block = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]!;
   const data = JSON.parse(block) as { "@graph": Array<Record<string, unknown>> };
   const app = data["@graph"].find((n) => n["@type"] === "WebApplication")!;
-  assert.match(String(app["license"]), /agpl-3\.0/);
+  assert.match(String(app["license"]), /three-blueberries\/blob\/main\/LICENSE$/);
+
+  const method = fs.readFileSync(path.join(root, "_site", "how-its-calculated", "index.html"), "utf8");
+  for (const [name, text] of [["index", html], ["method", method], ["README", readme]] as const) {
+    // "not open source" is the one honest way to use the phrase.
+    const claims = text.replace(/not open source/gi, "");
+    assert.ok(!/open[\s-]source/i.test(claims), `${name} calls a Commons Clause project open source`);
+  }
 });
 
 test("REGRESSION: the byline is laid out as a sentence, not as flex items", () => {

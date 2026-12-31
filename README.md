@@ -98,7 +98,11 @@ that must never come back.
 
 ## Licence
 
-**GNU Affero General Public License v3.0.** See [`LICENSE`](LICENSE).
+**GNU Affero General Public License v3.0 with the Commons Clause.** See [`LICENSE`](LICENSE).
+
+This is source-available, not open source. You may read, run, change and share the code. The
+Commons Clause takes away the right to sell it, which includes charging for hosting or support
+for a product or service whose value comes mostly from this software.
 
 Plain GPL would not have been enough. Almost nobody distributes a web app; they
 run it on a server and hand you HTML, and plain GPL says nothing about that. AGPL
@@ -111,7 +115,7 @@ can see the form.
 
 ### The data is not mine to license
 
-The AGPL covers the code in this repository. It does not and cannot cover the
+The licence covers the code in this repository. It does not and cannot cover the
 data files, which come from other people and carry their own terms:
 
 | Data | Source | Terms |
