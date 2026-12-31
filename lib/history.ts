@@ -299,6 +299,13 @@ export interface WaitScenarioResult {
   /** Month by month, from today to the horizon. */
   path: WaitingPoint[];
   verdict: string;
+  /** The return on spare cash these figures assume, per year. */
+  investmentReturn: number;
+  /**
+   * The same two results with nothing earned on spare cash, so a reader can see how much
+   * they rest on the return. Null when the return is already 0%.
+   */
+  atZeroReturn: { positionAtHorizon: number; ifPricesKeepRising: number } | null;
 }
 
 interface PurchaseRun {
@@ -370,6 +377,17 @@ export function evaluateWaiting(
   market: MarketAssumptions,
   wait: WaitScenarioInput
 ): WaitScenarioResult {
+  // The existing calculation, run again with a 0% return, so both figures come from one code path.
+  const zero = market.investmentReturn !== 0 ? evaluateWaitingAt(scenario, { ...market, investmentReturn: 0 }, wait, null) : null;
+  return evaluateWaitingAt(scenario, market, wait, zero);
+}
+
+function evaluateWaitingAt(
+  scenario: ScenarioInput,
+  market: MarketAssumptions,
+  wait: WaitScenarioInput,
+  zero: WaitScenarioResult | null
+): WaitScenarioResult {
   const { crashDepthPercent, monthsToBottom, rateAtBottom } = wait;
   const T = Math.max(1, Math.round(monthsToBottom));
   const horizon = T + WAIT_MONTHS_AFTER_PURCHASE;
@@ -428,7 +446,11 @@ export function evaluateWaiting(
     `counting ${(market.investmentReturn * 100).toFixed(1)}% a year on money not spent; ` +
     `if prices do not fall and keep rising ${(market.homeAppreciation * 100).toFixed(1)}% a year at today's rate, ` +
     `it leaves you ${side(levelAtHorizon)} buying now. ` +
-    `The first holds only if the fall arrives at that size and on that schedule.`;
+    `The first holds only if the fall arrives at that size and on that schedule.` +
+    (zero
+      ? ` Both depend on spare cash earning ${(market.investmentReturn * 100).toFixed(1)}% a year. At 0% the first leaves you ` +
+        `${side(zero.positionAtHorizon)} buying now and the second ${side(zero.ifPricesKeepRising.positionAtHorizon)} buying now.`
+      : "");
 
   return {
     buyNow: p.now.purchase,
@@ -442,6 +464,34 @@ export function evaluateWaiting(
     ifPricesKeepRising: { positionAtHorizon: levelAtHorizon, appreciation: market.homeAppreciation },
     path,
     verdict,
+    investmentReturn: market.investmentReturn,
+    atZeroReturn: zero
+      ? { positionAtHorizon: zero.positionAtHorizon, ifPricesKeepRising: zero.ifPricesKeepRising.positionAtHorizon }
+      : null,
+  };
+}
+
+/**
+ * The sentences under the two result cards. Each names the conditions the figure rests on,
+ * including the return on spare cash at the visitor's own value, and gives the result at 0%
+ * unless the return is already 0%.
+ */
+export function waitingCardNotes(
+  r: WaitScenarioResult,
+  wait: WaitScenarioInput
+): { fall: string; level: string } {
+  const signed = (n: number) => `${n >= 0 ? "+" : "-"}${money(Math.abs(n))}`;
+  const earns = `spare cash earns ${(r.investmentReturn * 100).toFixed(1)}% a year`;
+  const atZero = (n: number | undefined) => (r.atZeroReturn && n !== undefined ? ` At 0% it would be ${signed(n)}.` : "");
+  const span = yearsAndMonths(r.horizonMonths);
+  const months = Math.max(1, Math.round(wait.monthsToBottom));
+  return {
+    fall:
+      `Waiting against buying now, ${span} from today. It holds only if prices fall ${wait.crashDepthPercent}% over ${months} months, ` +
+      `rates reach ${(wait.rateAtBottom * 100).toFixed(2)}%, and ${earns}.${atZero(r.atZeroReturn?.positionAtHorizon)}`,
+    level:
+      `Waiting against buying now, ${span} from today. It holds only if prices rise ${(r.ifPricesKeepRising.appreciation * 100).toFixed(1)}% a year ` +
+      `(the rent-vs-buy assumption), rates stay where they are, and ${earns}.${atZero(r.atZeroReturn?.ifPricesKeepRising)}`,
   };
 }
 

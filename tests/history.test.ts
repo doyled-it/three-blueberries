@@ -7,6 +7,7 @@ import {
   currentStatus,
   defaultCrashPreset,
   evaluateWaiting,
+  waitingCardNotes,
   yearsAndMonths,
   waitingPath,
   findDrawdowns,
@@ -158,6 +159,32 @@ test("spare cash earns the rent-vs-buy return, so the two panels agree on who is
   const expected = y3.rentNetWorth - y3.buyNetWorth - (bridged.sellingCostRate ?? 0) * y3.homeValue;
   assert.ok(Math.abs(r.positionAtBottom - expected) < 1, `${r.positionAtBottom} against ${expected}`);
   assert.match(r.verdict, /counting 7\.0% a year on money not spent/);
+});
+
+test("I3: the result carries the 0% return outcome, and the cards and verdict name the return and give it", () => {
+  const set = { crashDepthPercent: 25, monthsToBottom: 36, rateAtBottom: 0.06 };
+  const r = evaluateWaiting(waitScenario, waitMarket, set);
+  const zero = evaluateWaiting(waitScenario, { ...waitMarket, investmentReturn: 0 }, set);
+  assert.ok(r.atZeroReturn, "a visitor at 7% gets the 0% figures");
+  assert.equal(r.atZeroReturn!.positionAtHorizon, zero.positionAtHorizon);
+  assert.equal(r.atZeroReturn!.ifPricesKeepRising, zero.ifPricesKeepRising.positionAtHorizon);
+  assert.equal(zero.atZeroReturn, null, "no repeat when the return is already 0%");
+
+  const signed = (n: number) => `${n >= 0 ? "+" : "-"}$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
+  const notes = waitingCardNotes(r, set);
+  assert.match(notes.fall, /It holds only if prices fall 25% over 36 months, rates reach 6\.00%, and spare cash earns 7\.0% a year\./);
+  assert.ok(notes.fall.includes(`At 0% it would be ${signed(zero.positionAtHorizon)}.`), notes.fall);
+  assert.match(notes.level, /spare cash earns 7\.0% a year/);
+  assert.ok(notes.level.includes(`At 0% it would be ${signed(zero.ifPricesKeepRising.positionAtHorizon)}.`), notes.level);
+  assert.match(r.verdict, /spare cash earning 7\.0% a year/);
+  assert.ok(r.verdict.includes(signed(zero.positionAtHorizon).slice(1)), r.verdict);
+  assert.ok(r.verdict.includes(signed(zero.ifPricesKeepRising.positionAtHorizon).slice(1)), r.verdict);
+
+  const flat = waitingCardNotes(zero, set);
+  assert.doesNotMatch(flat.fall, /At 0%/);
+  assert.doesNotMatch(flat.level, /At 0%/);
+  assert.doesNotMatch(zero.verdict, /At 0%/);
+  assert.match(flat.fall, /spare cash earns 0\.0% a year/);
 });
 
 test("second-unit rent counts for the owner in the waiting comparison too", () => {

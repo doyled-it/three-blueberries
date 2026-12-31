@@ -24,6 +24,7 @@ import {
   evaluateWaiting,
   yearsAndMonths,
   waitingPath,
+  waitingCardNotes,
   findDrawdowns,
   historicalContext,
 } from "../../lib/history.ts";
@@ -1682,6 +1683,7 @@ function renderWaiting(input: ScenarioInput): void {
   const ahead = r.positionAtHorizon >= 0;
   const aheadLevel = r.ifPricesKeepRising.positionAtHorizon >= 0;
   const span = yearsAndMonths(r.horizonMonths);
+  const notes = waitingCardNotes(r, { crashDepthPercent: depth, monthsToBottom: months, rateAtBottom });
   const signed = (n: number) => `${n >= 0 ? "+" : "-"}${money(Math.abs(n))}`;
 
   $("waiting").innerHTML = `
@@ -1708,12 +1710,12 @@ function renderWaiting(input: ScenarioInput): void {
     <div class="stat ${ahead ? "stat--pass" : "stat--fail"}">
       <span class="stat__label">If the fall happens as you set it</span>
       <span class="stat__value">${signed(r.positionAtHorizon)}</span>
-      <span class="stat__note">Waiting against buying now, ${span} from today. It holds only if prices fall ${depth}% over ${months} months and rates reach ${pct(rateAtBottom)}. Money either path does not spend earns ${pct(Number($<HTMLInputElement>("investReturn").value) / 1000, 1)} a year, as in rent-vs-buy.</span>
+      <span class="stat__note">${notes.fall}</span>
     </div>
     <div class="stat ${aheadLevel ? "stat--pass" : "stat--fail"}">
       <span class="stat__label">If prices do not fall</span>
       <span class="stat__value">${signed(r.ifPricesKeepRising.positionAtHorizon)}</span>
-      <span class="stat__note">Waiting against buying now, ${span} from today, with prices rising ${pct(r.ifPricesKeepRising.appreciation, 1)} a year (the rent-vs-buy assumption) and rates where they are.</span>
+      <span class="stat__note">${notes.level}</span>
     </div>`;
 
   // Same result object as the cards, so the chart cannot disagree with them.
