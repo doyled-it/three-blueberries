@@ -167,8 +167,10 @@ export function recommend(
   const aboveCeilingOnly = !q.passesDti && !residualFails && !overProgramMax && !q.dtiIsGuideline;
   if (!q.passesDti && !aboveCeilingOnly) {
     const test = q.dtiIsGuideline
-      ? `outside what VA's residual income test and its ${pct(programMax, 0)} ceiling allow`
-      : `over this program's ${pct(programMax, 0)} maximum`;
+      ? residualFails
+        ? `and VA's residual income test fails on it`
+        : `over the ${pct(programMax, 0)} this page treats as the most to count on. VA itself sets no hard limit`
+      : `over ${maximumFor(input.loanType)}`;
     because.push(
       `${input.county} County, ${money(input.purchasePrice)}, and your income put you at ${pct(q.backEndDti)} ` +
         `debt-to-income, ${test}.`
@@ -199,8 +201,10 @@ export function recommend(
       `Debt-to-income is ${pct(q.backEndDti)} against the ${pct(q.dtiCeiling, 0)} ceiling this page assumes. ` +
         (input.loanType === "jumbo"
           ? `Jumbo lenders set their own limits.`
-          : `This program's own maximum is ${pct(programMax, 0)}, so some automated approvals go higher, ` +
-            `but it is not a ratio to count on.`)
+          : input.loanType === "fha"
+            ? `Automated approval can go higher: lenders quote up to 56.99%, a figure we did not find in HUD's handbook. ` +
+              `It is not a ratio to count on.`
+            : `Fannie Mae's automated underwriting allows up to ${pct(programMax, 0)}, but it is not a ratio to count on.`)
     );
     conditions.push(
       `Income of ${money(q.incomeRequiredAnnual)}/year instead of ` +
@@ -388,6 +392,13 @@ function fhaProgramStop(input: ScenarioInput, result: ScenarioResult): { reason:
     };
   }
   return null;
+}
+
+/** The most a ratio can be, attributed no further than its source goes. */
+function maximumFor(loanType: ScenarioInput["loanType"]): string {
+  if (loanType === "fha") return "the most for FHA: lenders quote up to 56.99%, a figure we did not find in HUD's handbook";
+  if (loanType === "jumbo") return "the 43% that is a common jumbo lender ceiling";
+  return "the 50% Fannie Mae's automated underwriting allows";
 }
 
 /**

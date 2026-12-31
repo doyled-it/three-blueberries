@@ -416,3 +416,19 @@ test("every conditional headline says only debt-to-income was tested", () => {
   }
   assert.ok(seen.size >= 2, "the sweep should reach more than one conditional shape");
 });
+
+test("the maximum is attributed only as far as its source goes", () => {
+  const at = (loanType: "fha" | "conventional", ratio: number) => {
+    const base = { loanType, interestRate: 0.0721 };
+    const rec = answerFor(
+      { ...base, household: { grossAnnualIncomes: incomeForDti(base, ratio), monthlyDebts: 750, size: 2 } },
+      FLUSH
+    );
+    return rec.because.join(" ");
+  };
+  for (const text of [at("fha", 0.47), at("fha", 0.6)]) {
+    assert.doesNotMatch(text, /program's (own )?(\d+% )?maximum|program's own maximum/i);
+    assert.match(text, /lenders quote (up to )?56\.99%.*did not find in HUD's handbook/i);
+  }
+  assert.match(at("conventional", 0.47), /Fannie Mae's automated underwriting allows up to 50%/);
+});
