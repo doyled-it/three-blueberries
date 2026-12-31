@@ -84,6 +84,7 @@ lib/                    the engine, pure TypeScript, no DOM, no I/O
     ca-insurance.ts     GENERATED. FAIR Plan premium and penetration by county
     ca-fha-limits.ts    GENERATED from HUD CHUMS. NOT the conforming limits, see below
     federal-tax.ts      standard deduction by filing status, SALT cap and its phase-out
+    income-tax.ts       federal brackets by year, California schedule and standard deduction
   county-scope.ts       what the county selector does NOT change, said out loud
   insurance.ts          the county FAIR Plan reality check on the premium line
 src/
@@ -197,6 +198,11 @@ reached. **If you can't write that sentence, don't ship the number.** The UI ren
   `npm run data:loan-limits` and `npm run data:fha-limits`. Each generator refuses to write unless
   its parse reconciles with those announced figures. Add the year's sources to `sources.ts`.
   The FHA annual MIP size threshold is its own constant, `FHA_MIP_LOAN_THRESHOLD`, not a loan limit.
+- **Tax relief is tax without the house minus tax with it**, federal and California each from
+  their own rules (`lib/data/income-tax.ts`, `lib/data/federal-tax.ts`), never one marginal rate.
+  When the IRS or FTB publishes a new year, add its table and sources; the California table is
+  labelled with its own year (`CALIFORNIA_SCHEDULE_YEAR`). The waiting panel runs both purchases
+  through `compareRentVsBuy`, so the two panels cannot disagree about what owning costs.
 - **The supplemental tax bill warning fires on every scenario.** It is not modeled numerically
   because that requires the seller's old assessed value, which we don't have. Do not fake it.
 
