@@ -1,0 +1,172 @@
+/**
+ * The calculation rules the claims audit changed, each pinned to arithmetic
+ * worked by hand from the rule rather than to whatever the code printed.
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+import { evaluateScenario } from "../lib/mortgage.ts";
+import { bridgeScenario } from "../lib/scenario-bridge.ts";
+import { atPrice, compareRentVsBuy, decide, savingsRace } from "../lib/rent-vs-buy.ts";
+import { recommend, raceInputFor, CAUTIOUS_RETURN } from "../lib/recommendation.ts";
+import { fhaAnnualMipRate } from "../lib/data/programs.ts";
+import { saltCap, standardDeductionFor } from "../lib/data/federal-tax.ts";
+import type { ScenarioInput } from "../lib/types.ts";
+
+/** The page's opening scenario. */
+function input(overrides: Partial<ScenarioInput> = {}): ScenarioInput {
+  return {
+    purchasePrice: 900_000,
+    downPayment: { kind: "amount", value: 180_000 },
+    loanType: "conventional",
+    termYears: 30,
+    interestRate: 0.0666,
+    creditScore: 740,
+    asOf: "2026-12-31",
+    county: "San Diego",
+    claimHomeownersExemption: true,
+    hoaMonthly: 0,
+    melloRoosAnnual: 0,
+    household: { grossAnnualIncomes: [180_000], monthlyDebts: 750, size: 2 },
+    ...overrides,
+  } as ScenarioInput;
+}
+
+const MARKET = { monthlyRent: 2_750, homeAppreciation: 0.054, rentGrowth: 0.035, investmentReturn: 0.1 };
+const SAVINGS = { currentSavings: 40_000, monthlySavings: 2_000, savingsReturn: 0.1, currentRent: 2_750, rentGrowth: 0.035 };
+
+const near = (actual: number, expected: number, what: string, tolerance = 0.01) =>
+  assert.ok(Math.abs(actual - expected) <= tolerance, `${what}: ${actual} is not ${expected}`);
+
+// --- A: the escrow deposit is the buyer's own money -------------------------
+
+test("A: prepaid tax and insurance is cash at closing but not money burned", () => {
+  const i = input();
+  const result = evaluateScenario(i);
+  const bridge = bridgeScenario(i, result, MARKET);
+  // 2.5% of $900,000.
+  near(bridge.itemised.closingCosts, 22_500, "sunk closing costs");
+  near(bridge.itemised.escrowDeposit!, result.cashToClose.estimatedPrepaidsAndImpounds, "escrow deposit");
+  near(compareRentVsBuy(bridge.itemised).firstYear.closingCosts, 22_500, "closing costs burned in year one");
+  near(result.cashToClose.total, 180_000 + 22_500 + bridge.itemised.escrowDeposit!, "cash needed at closing");
+});
+
+test("A: the renter invests the deposit and the buyer gets it back at sale", () => {
+  const i = input();
+  const { itemised } = bridgeScenario(i, evaluateScenario(i), MARKET);
+  const escrow = itemised.escrowDeposit!;
+  const with_ = compareRentVsBuy(itemised);
+  const without = compareRentVsBuy({ ...itemised, escrowDeposit: 0 });
+  for (const year of [1, 10, 30]) {
+    const a = with_.years[year - 1]!;
+    const b = without.years[year - 1]!;
+    near(a.buyMoneyBurned, b.buyMoneyBurned, `burned in year ${year}`);
+    near(a.buyNetWorth - b.buyNetWorth, escrow, `buyer refund in year ${year}`);
+    near(a.rentNetWorth - b.rentNetWorth, escrow * Math.pow(1.1, year), `renter growth in year ${year}`, 1);
+  }
+});
+
+test("A: the price sweep at today's price agrees with the itemised panel", () => {
+  const i = input();
+  const { base, costs, downPercent, closingCostRate, itemised } = bridgeScenario(i, evaluateScenario(i), MARKET);
+  const sweep = atPrice(base, costs, i.purchasePrice, downPercent, closingCostRate);
+  const panel = compareRentVsBuy(itemised);
+  near(sweep.years[9]!.buyNetWorth, panel.years[9]!.buyNetWorth, "buyer at ten years", 1);
+  near(sweep.years[9]!.rentNetWorth, panel.years[9]!.rentNetWorth, "renter at ten years", 1);
+});
+
+// --- B: one answer to "how long until I can afford it" ----------------------
+
+function recommendation(savings = SAVINGS) {
+  const i = input();
+  const result = evaluateScenario(i);
+  const b = bridgeScenario(i, result, MARKET);
+  const decision = decide({
+    base: b.base,
+    costs: b.costs,
+    price: i.purchasePrice,
+    holdYears: 10,
+    downPercent: b.downPercent,
+    closingCostRate: b.closingCostRate,
+  });
+  const race = raceInputFor(i, result, savings, MARKET.homeAppreciation);
+  return { i, result, race, rec: recommend(i, result, decision, 10, savings, MARKET.homeAppreciation) };
+}
+
+test("B: the race needs every dollar due at closing, deposit included", () => {
+  const { result, race } = recommendation();
+  near(savingsRace(race).cashNeededToday, result.cashToClose.total, "cash needed today");
+});
+
+test("B: the answer names the return and rent growth it used, and the cautious case", () => {
+  const { race, rec } = recommendation();
+  const years = savingsRace(race).yearsToAfford!;
+  const cautious = savingsRace({ ...race, savingsReturn: CAUTIOUS_RETURN }).yearsToAfford!;
+  assert.ok(cautious > years);
+  assert.match(rec.headline, new RegExp(`about ${years} years away`));
+  assert.match(rec.headline, /10\.0% a year/);
+  assert.match(rec.headline, /rent rising 3\.5% a year/);
+  assert.match(rec.headline, /can lose money over a few years/);
+  assert.match(rec.headline, new RegExp(`At 4\\.5%[^.]*about ${cautious} years`));
+});
+
+test("B: no comparison when the return is already the cautious one", () => {
+  const { rec } = recommendation({ ...SAVINGS, savingsReturn: CAUTIOUS_RETURN });
+  assert.doesNotMatch(rec.headline, /can lose money/);
+});
+
+test("B: the savings panel is fed by the same function as the answer", () => {
+  const app = fs.readFileSync("src/client/app.ts", "utf8");
+  assert.match(app, /savingsRace\(raceInput\)/);
+  assert.match(app, /raceInputFor\(/);
+  assert.doesNotMatch(app, /savingsReturn: 0\.045/);
+});
+
+// --- C and D: FHA annual mortgage insurance ---------------------------------
+
+const fha = (purchasePrice: number) => {
+  const r = evaluateScenario(
+    input({ purchasePrice, county: "Los Angeles", loanType: "fha", downPayment: { kind: "percent", value: 0.035 } })
+  );
+  return { r, monthly: r.lines.find((l) => l.key === "mortgageInsurance")!.monthly };
+};
+
+test("C: annual MIP is charged on the base loan, not the financed upfront premium", () => {
+  // $500,000 less 3.5% is $482,500, at 55 basis points: 482,500 x 0.0055 / 12.
+  const { r, monthly } = fha(500_000);
+  near(r.loan.baseLoanAmount, 482_500, "base loan");
+  near(monthly, 221.15, "monthly MIP");
+});
+
+test("D: the higher MIP rate starts above $726,200", () => {
+  const rate = (baseLoanAmount: number) => fhaAnnualMipRate({ baseLoanAmount, ltv: 0.965, termYears: 30 });
+  assert.equal(rate(726_200), 0.0055);
+  assert.equal(rate(726_201), 0.0075);
+  // $800,000 less 3.5% is $772,000, at 75 basis points: 772,000 x 0.0075 / 12.
+  near(fha(800_000).monthly, 482.5, "monthly MIP");
+});
+
+// --- E: tax figures follow the same date as the loan limits -----------------
+
+test("E: 2027 standard deduction and SALT cap", () => {
+  assert.equal(standardDeductionFor([180_000], 2026), 16_100);
+  assert.equal(standardDeductionFor([180_000], 2027), 16_600);
+  assert.equal(standardDeductionFor([100_000, 100_000], 2027), 33_200);
+  assert.equal(saltCap(400_000, 2026), 40_400);
+  // 101% of the 2026 figures.
+  assert.equal(saltCap(510_050, 2027), 40_804);
+  // 40,804 less 30% of (600,000 - 510,050).
+  assert.equal(saltCap(600_000, 2027), 13_819);
+  assert.equal(saltCap(2_000_000, 2027), 10_000);
+});
+
+test("E: a purchase dated 2027 uses the 2027 figures", () => {
+  const at = (asOf: string) => {
+    const i = input({ asOf });
+    return bridgeScenario(i, evaluateScenario(i), MARKET).base.standardDeduction;
+  };
+  assert.equal(at("2026-12-31"), 16_100);
+  assert.equal(at("2027-01-01"), 16_600);
+});

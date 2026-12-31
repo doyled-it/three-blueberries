@@ -13,7 +13,7 @@
  */
 
 import { balanceAfter, monthLtvReaches, monthlyPayment, totalInterest } from "./amortization.ts";
-import { conformingLimitFor, CONFORMING_BASELINE } from "./data/ca-loan-limits.ts";
+import { conformingLimitFor } from "./data/ca-loan-limits.ts";
 import { limitYearFor, effectiveDateLabel } from "./limit-year.ts";
 import { fairPlanRisk } from "./insurance.ts";
 import {
@@ -133,18 +133,19 @@ export function computeMortgageInsurance(input: ScenarioInput, loan: LoanFacts):
       baseLoanAmount: loan.baseLoanAmount,
       ltv: loan.ltv,
       termYears: input.termYears,
-      conformingBaseline: CONFORMING_BASELINE,
     });
     const durationMonths = fhaMipDurationMonths(loan.ltv);
     return {
-      monthly: (loan.totalLoanAmount * rate) / 12,
+      // On the base loan: 24 CFR 203.284 leaves the financed upfront premium out.
+      monthly: (loan.baseLoanAmount * rate) / 12,
       annualRate: rate,
       endsAfterMonths: durationMonths,
       explanation:
-        durationMonths === null
+        (durationMonths === null
           ? `FHA annual MIP of ${pct(rate)} for the life of the loan. Because you put down less than 10%, there is no equity level that removes it. The only way out is refinancing off FHA entirely.`
-          : `FHA annual MIP of ${pct(rate)}, payable for 11 years because you put down 10% or more.`,
-      sourceIds: ["hud-ml-2023-05"],
+          : `FHA annual MIP of ${pct(rate)}, payable for 11 years because you put down 10% or more.`) +
+        ` It is charged on the loan before the financed upfront premium. HUD refigures it each year on a lower balance, which this page does not model, so later years are overstated.`,
+      sourceIds: ["hud-ml-2023-05", "hud-4000-1-appendix-1", "cfr-24-203-284"],
     };
   }
 
@@ -410,10 +411,10 @@ function computeCashToClose(input: ScenarioInput, loan: LoanFacts, lines: LineIt
     },
     {
       key: "prepaidsAndImpounds",
-      label: "Prepaids & impound seeding",
+      label: "Prepaid property tax and insurance",
       monthly: 0,
       annual: impounds,
-      basis: `About ${IMPOUND_MONTHS_TAXES} months of property tax and ${IMPOUND_MONTHS_INSURANCE} months of insurance collected up front to open the escrow account.`,
+      basis: `About ${IMPOUND_MONTHS_TAXES} months of property tax and ${IMPOUND_MONTHS_INSURANCE} months of insurance collected up front to open the escrow account. It is still your money, so the rent comparison does not count it as spent.`,
       confidence: "estimated",
       sourceIds: ["ca-closing-costs"],
     },

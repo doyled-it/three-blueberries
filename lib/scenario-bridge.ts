@@ -23,6 +23,7 @@
 import { computeMortgageInsurance } from "./mortgage.ts";
 import { countyTaxRate } from "./data/ca-property.ts";
 import { saltCap, standardDeductionFor } from "./data/federal-tax.ts";
+import { limitYearFor } from "./limit-year.ts";
 import { DEFAULT_MARGINAL_TAX_RATE, type RentVsBuyInput, type ScalingCosts, type SweepBase } from "./rent-vs-buy.ts";
 import type { ScenarioInput, ScenarioResult } from "./types.ts";
 
@@ -78,7 +79,10 @@ export function bridgeScenario(
   const maintenance = result.lines.find((l) => l.key === "maintenanceReserve")?.monthly ?? 0;
   const mi = result.lines.find((l) => l.key === "mortgageInsurance")?.monthly ?? 0;
 
-  const closingCosts = Math.max(result.cashToClose.total - down, 0);
+  // Cash at closing on top of the deposit splits in two: fees, which are gone,
+  // and the escrow deposit, which stays the buyer's money.
+  const escrowDeposit = result.cashToClose.estimatedPrepaidsAndImpounds;
+  const closingCosts = Math.max(result.cashToClose.total - down - escrowDeposit, 0);
   const closingCostRate = price > 0 ? closingCosts / price : 0;
 
   const baseLoan = result.loan.baseLoanAmount;
@@ -87,6 +91,8 @@ export function bridgeScenario(
   const carryingRate = input.propertyTaxRate ?? countyTaxRate(input.county);
   const incomes = input.household.grossAnnualIncomes;
   const grossIncome = incomes.reduce((a, b) => a + b, 0);
+  // Tax figures change on 1 January, the same switch as the loan limits.
+  const taxYear = limitYearFor(input.asOf).year;
 
   const base: SweepBase = {
     interestRate: input.interestRate,
@@ -103,11 +109,11 @@ export function bridgeScenario(
     // any mortgage interest counts. Capped, and the cap itself phases out.
     otherItemizedDeductions: Math.min(
       grossIncome * ASSUMED_STATE_TAX_SHARE + price * carryingRate,
-      saltCap(grossIncome)
+      saltCap(grossIncome, taxYear)
     ),
     // Two earners have to clear twice the floor before itemising is worth
     // anything, so a two-income household often gets LESS mortgage subsidy.
-    standardDeduction: standardDeductionFor(incomes),
+    standardDeduction: standardDeductionFor(incomes, taxYear),
     ...(market.years ? { years: market.years } : {}),
   };
 
@@ -121,6 +127,7 @@ export function bridgeScenario(
     mortgageInsuranceRate: totalLoan > 0 ? (mi * 12) / totalLoan : 0,
     mortgageInsuranceEndsMonth: mortgageInsuranceEndsMonth(input, result),
     financedFeeRate: baseLoan > 0 ? result.loan.financedUpfrontFee / baseLoan : 0,
+    escrowRate: price > 0 ? escrowDeposit / price : 0,
   };
 
   const itemised: RentVsBuyInput = {
@@ -129,6 +136,7 @@ export function bridgeScenario(
     downPaymentAmount: down,
     loanAmount: totalLoan,
     closingCosts,
+    escrowDeposit,
     monthlyCarryingCosts: carrying,
     monthlyMaintenance: maintenance,
     monthlyMortgageInsurance: mi,

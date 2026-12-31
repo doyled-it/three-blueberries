@@ -149,23 +149,33 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
   <section class="formula-block" id="fha-mortgage-insurance">
     <h2>FHA mortgage insurance</h2>
     <p>
-      FHA charges an <strong>upfront</strong> premium of 1.75% of the loan, financed into the balance, plus an
-      <strong>annual</strong> premium paid monthly. The annual rate depends on the term and loan-to-value; for a
-      standard 30-year loan it is 0.55% above 95% LTV and 0.50% below.
+      FHA charges an <strong>upfront</strong> premium of 1.75% of the base loan, financed into the balance, plus an
+      <strong>annual</strong> premium paid monthly. The annual rate depends on the term, loan-to-value and loan size.
+      For a 30-year base loan up to $726,200 it is 0.55% above 95% LTV and 0.50% below; above $726,200 it is 0.75%
+      and 0.70%. The handbook's table still prints $726,200, although Mortgagee Letter 2023-05 calls that threshold
+      the national conforming loan limit, which is now higher. This page follows the printed table.
     </p>
     <math display="block">
       <mrow>
         <msub><mi>MIP</mi><mtext>mo</mtext></msub><mo>=</mo>
-        <mfrac><mrow><mi>rate</mi><mo>·</mo><mi>P</mi></mrow><mn>12</mn></mfrac>
+        <mfrac><mrow><mi>rate</mi><mo>·</mo><msub><mi>L</mi><mtext>base</mtext></msub></mrow><mn>12</mn></mfrac>
       </mrow>
     </math>
+    <p>
+      <em>L</em><sub>base</sub> is the loan before the financed upfront premium, which the regulation leaves out of
+      the annual premium. HUD refigures the annual premium each year on the average balance, so it falls as you pay
+      the loan down. This page charges the first year's figure throughout, which overstates later years.
+    </p>
     <p>
       The part that hurts is the <strong>duration</strong>, and it turns on the down payment, not equity: under 10%
       down, the premium runs for the <em>life of the loan</em>: no equity level removes it, and the only exit is
       refinancing off FHA. 10% or more down buys an exit at 11 years.
     </p>
     <p class="source">
-      HUD Mortgagee Letter 2023-05.
+      <a href="https://www.hud.gov/sites/dfiles/OCHCO/documents/2023-05hsgml.pdf">HUD Mortgagee Letter 2023-05</a>;
+      <a href="https://www.hud.gov/hud-partners/single-family-handbook-4000-1">HUD Handbook 4000.1, Appendix 1.0</a>
+      (handbook revised 12 August 2026);
+      <a href="https://www.ecfr.gov/current/title-24/section-203.284">24 CFR 203.284</a>.
       <a href="{{ site.repo.url }}/blob/main/lib/data/programs.ts">programs.ts</a>
     </p>
   </section>
@@ -294,8 +304,8 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     </math>
     <dl class="symbols">
       <dt>D</dt><dd>the down payment; plus any upfront fee you pay in cash rather than finance</dd>
-      <dt>0.025 · V</dt><dd>closing costs, estimated at 2.5% of price: lender fees, appraisal, title, escrow</dd>
-      <dt>6T + 3I</dt><dd>six months of property tax and three of insurance, collected to open the impound account</dd>
+      <dt>0.025 · V</dt><dd>closing costs, estimated at 2.5% of price: lender fees, appraisal, title, escrow fees</dd>
+      <dt>6T + 3I</dt><dd>six months of property tax and three of insurance, prepaid into the escrow (impound) account. It is cash you need at closing, but it stays your money</dd>
     </dl>
     <p class="source">
       Closing costs and impound months are estimates, flagged as such.
@@ -383,10 +393,11 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
         <msub><mi>W</mi><mtext>buy</mtext></msub><mo>=</mo>
         <mi>V</mi><mo>(</mo><mn>1</mn><mo>−</mo><mi>s</mi><mo>)</mo>
         <mo>−</mo><mi>B</mi>
+        <mo>+</mo><mi>E</mi>
       </mrow>
     </math>
     <p>
-      The <strong>renter</strong> invests the money the buyer sank into the house, and every month adds or
+      The <strong>renter</strong> invests all the cash the buyer handed over at closing, and every month adds or
       withdraws the difference in the two paths' cash costs, compounding at the investment return:
     </p>
     <math display="block">
@@ -405,6 +416,7 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     <dl class="symbols">
       <dt>V, B</dt><dd>the home value and loan balance that year</dd>
       <dt>s</dt><dd>selling costs, 6% by default</dd>
+      <dt>E</dt><dd>the prepaid tax and insurance in escrow, returned to the owner without interest, so it is not counted as money spent</dd>
       <dt>c<sub>own</sub>, c<sub>rent</sub></dt><dd>the monthly cost of owning (net of the tax deduction) and of renting</dd>
     </dl>
     <p class="source">
@@ -438,7 +450,11 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       <dt>S</dt><dd>the standard deduction for your filing status</dd>
     </dl>
     <p class="source">
-      Internal Revenue Code §163(h); the 2026 standard deduction and SALT cap.
+      Internal Revenue Code §163(h). Standard deduction:
+      <a href="https://www.irs.gov/pub/irs-drop/rp-25-32.pdf">Rev. Proc. 2025-32</a> for 2026 and
+      <a href="https://www.irs.gov/pub/irs-drop/rp-26-35.pdf">Rev. Proc. 2026-35</a> for 2027. SALT cap:
+      <a href="https://www.govinfo.gov/content/pkg/PLAW-119publ21/pdf/PLAW-119publ21.pdf">Public Law 119-21, section 70120</a>.
+      The 2027 figures apply from 1 January 2027.
       <a href="{{ site.repo.url }}/blob/main/lib/data/federal-tax.ts">federal-tax.ts</a>
     </p>
   </section>

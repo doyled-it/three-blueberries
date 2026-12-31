@@ -26,7 +26,7 @@
  */
 
 import type { ScenarioInput, ScenarioResult } from "./types.ts";
-import type { DecisionThresholds } from "./rent-vs-buy.ts";
+import type { DecisionThresholds, SavingsRaceInput } from "./rent-vs-buy.ts";
 import { savingsRace } from "./rent-vs-buy.ts";
 
 /**
@@ -39,7 +39,7 @@ export type Answer = "yes" | "conditional" | "not-yet" | "no";
 
 export interface Recommendation {
   answer: Answer;
-  /** One sentence. The actual answer, with the binding number in it. */
+  /** The actual answer, with the binding number in it, and any assumption a date rests on. */
   headline: string;
   /** Why, most binding first. */
   because: string[];
@@ -58,8 +58,58 @@ export interface SavingsPosition {
   rentGrowth: number;
 }
 
+/** What a savings account pays, roughly: the comparison for a stock-like return. */
+export const CAUTIOUS_RETURN = 0.045;
+
+/**
+ * The one description of "how long until the cash is there". The answer at the
+ * top of the page and the savings panel both run `savingsRace` on this, so they
+ * cannot disagree.
+ */
+export function raceInputFor(
+  input: ScenarioInput,
+  result: ScenarioResult,
+  savings: SavingsPosition,
+  homeAppreciation: number
+): SavingsRaceInput {
+  return {
+    targetPrice: input.purchasePrice,
+    downPaymentPercent: result.loan.downPaymentPercent,
+    // Everything due at closing on top of the deposit, escrow included.
+    closingCostRate: (result.cashToClose.total - result.loan.downPaymentAmount) / input.purchasePrice,
+    currentSavings: savings.currentSavings,
+    monthlySavings: savings.monthlySavings,
+    savingsReturn: savings.savingsReturn,
+    homeAppreciation,
+    currentRent: savings.currentRent,
+    rentGrowth: savings.rentGrowth,
+  };
+}
+
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const pct = (n: number, places = 1) => `${(n * 100).toFixed(places)}%`;
+
+/**
+ * The assumptions behind a "years until you can afford it" figure, and what
+ * happens to it on a savings-account return. Shown wherever the figure is.
+ */
+export function assumptionNote(race: SavingsRaceInput): string {
+  const used = pct(race.savingsReturn);
+  const basis = `That assumes ${used} a year on your savings, with rent rising ${pct(race.rentGrowth ?? 0)} a year.`;
+  if (race.savingsReturn <= CAUTIOUS_RETURN) return basis;
+
+  const years = savingsRace(race).yearsToAfford;
+  const cautious = savingsRace({ ...race, savingsReturn: CAUTIOUS_RETURN }).yearsToAfford;
+  const slower = cautious === null || (years !== null && cautious > years);
+  const atCautious =
+    cautious === null
+      ? `you do not get there within thirty years`
+      : `it is ${slower ? "" : "still "}about ${cautious} year${cautious === 1 ? "" : "s"}`;
+  return (
+    `${basis} A ${used} return is a stock-like assumption that can lose money over a few years` +
+    `${slower ? ", and money in a savings account gets there later" : ""}. At ${pct(CAUTIOUS_RETURN)} ${atCautious}.`
+  );
+}
 
 export function recommend(
   input: ScenarioInput,
@@ -112,17 +162,8 @@ export function recommend(
   // --- gate 2: is the cash there? ------------------------------------------
   // A dated answer, because "save more" is not advice, it is a timeline.
   if (cashShort > 0) {
-    const race = savingsRace({
-      targetPrice: input.purchasePrice,
-      downPaymentPercent: result.loan.downPaymentPercent,
-      closingCostRate: result.cashToClose.estimatedClosingCosts / input.purchasePrice,
-      currentSavings: savings.currentSavings,
-      monthlySavings: savings.monthlySavings,
-      savingsReturn: savings.savingsReturn,
-      homeAppreciation,
-      currentRent: savings.currentRent,
-      rentGrowth: savings.rentGrowth,
-    });
+    const raceInput = raceInputFor(input, result, savings, homeAppreciation);
+    const race = savingsRace(raceInput);
 
     because.push(
       `The cash is not there yet. Closing needs ${money(result.cashToClose.total)} and you have ` +
@@ -140,16 +181,16 @@ export function recommend(
           `savings by ${money(race.savingsGrowBy)}.${rentNote}`
         : `About ${race.yearsToAfford} year${race.yearsToAfford === 1 ? "" : "s"} of saving at ` +
           `${money(savings.monthlySavings)}/month, by which point the house is ${money(race.priceThen ?? 0)} and needs ` +
-          `${money(race.cashNeededThen ?? 0)} down.${rentNote}`
+          `${money(race.cashNeededThen ?? 0)} in cash at closing.${rentNote}`
     );
 
     return {
       answer: race.yearsToAfford === null ? "no" : "not-yet",
       headline:
-        race.yearsToAfford === null
-          ? `Not this house. You qualify for the loan, but the deposit is pulling away faster than you save.`
+        (race.yearsToAfford === null
+          ? `Not this house. You qualify for the loan, but the deposit is pulling away faster than you save. `
           : `Not yet, and the gap is ${money(cashShort)}. On your current saving that is about ` +
-            `${race.yearsToAfford} year${race.yearsToAfford === 1 ? "" : "s"} away.`,
+            `${race.yearsToAfford} year${race.yearsToAfford === 1 ? "" : "s"} away. `) + assumptionNote(raceInput),
       because,
       conditions,
       caveats: caveatsFor(input, result),

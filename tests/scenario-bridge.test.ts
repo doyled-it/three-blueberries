@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { evaluateScenario } from "../lib/mortgage.ts";
 import { bridgeScenario } from "../lib/scenario-bridge.ts";
 import { atPrice, compareRentVsBuy, decide, maxPriceForHoldPeriod } from "../lib/rent-vs-buy.ts";
-import { STANDARD_DEDUCTION_2026, saltCap } from "../lib/data/federal-tax.ts";
+import { STANDARD_DEDUCTION, saltCap } from "../lib/data/federal-tax.ts";
 import type { LoanType, ScenarioInput } from "../lib/types.ts";
 
 /**
@@ -117,8 +117,12 @@ test("REGRESSION: the sweep uses the real closing costs, not a flat 2.5%", () =>
 
   // Impound seeding pushes real cash-to-close above the flat rate the sweeps
   // used to assume, and that gap is worth years of breakeven on its own.
-  assert.ok(bridge.closingCostRate > 0.025, `expected more than 2.5%, got ${bridge.closingCostRate}`);
-  assert.equal(bridge.itemised.closingCosts, result.cashToClose.total - result.loan.downPaymentAmount);
+  const rate = bridge.closingCostRate + bridge.costs.escrowRate!;
+  assert.ok(rate > 0.025, `expected more than 2.5%, got ${rate}`);
+  assert.equal(
+    bridge.itemised.closingCosts + bridge.itemised.escrowDeposit!,
+    result.cashToClose.total - result.loan.downPaymentAmount
+  );
 });
 
 test("REGRESSION: mortgage insurance reaches the rent-vs-buy panel", () => {
@@ -155,8 +159,8 @@ test("REGRESSION: two incomes get the joint standard deduction, not the single o
   const a = bridgeScenario(single, evaluateScenario(single), MARKET);
   const b = bridgeScenario(joint, evaluateScenario(joint), MARKET);
 
-  assert.equal(a.base.standardDeduction, STANDARD_DEDUCTION_2026.single);
-  assert.equal(b.base.standardDeduction, STANDARD_DEDUCTION_2026.marriedFilingJointly);
+  assert.equal(a.base.standardDeduction, STANDARD_DEDUCTION[2026].single);
+  assert.equal(b.base.standardDeduction, STANDARD_DEDUCTION[2026].marriedFilingJointly);
 
   const reliefSingle = compareRentVsBuy(a.itemised).firstYear.taxRelief;
   const reliefJoint = compareRentVsBuy(b.itemised).firstYear.taxRelief;
@@ -164,14 +168,14 @@ test("REGRESSION: two incomes get the joint standard deduction, not the single o
 });
 
 test("the SALT cap phases out above $505,000, so a big household income is not free deduction", () => {
-  assert.equal(saltCap(400_000), 40_400);
-  assert.equal(saltCap(505_000), 40_400);
-  assert.ok(saltCap(600_000) < 40_400);
-  assert.equal(saltCap(2_000_000), 10_000, "it floors at the pre-2025 cap, it does not go to zero");
+  assert.equal(saltCap(400_000, 2026), 40_400);
+  assert.equal(saltCap(505_000, 2026), 40_400);
+  assert.ok(saltCap(600_000, 2026) < 40_400);
+  assert.equal(saltCap(2_000_000, 2026), 10_000, "it floors at the pre-2025 cap, it does not go to zero");
 
   const rich = input({ household: { grossAnnualIncomes: [400_000, 300_000], monthlyDebts: 0, size: 2 } });
   const bridge = bridgeScenario(rich, evaluateScenario(rich), MARKET);
-  assert.ok((bridge.base.otherItemizedDeductions ?? 0) <= saltCap(700_000));
+  assert.ok((bridge.base.otherItemizedDeductions ?? 0) <= saltCap(700_000, 2026));
 });
 
 test("REGRESSION: second-unit income reaches the sweeps, not only the verdict", () => {

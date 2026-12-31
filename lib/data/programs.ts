@@ -58,8 +58,17 @@ export function vaFundingFeeRate(downPercent: number, firstUse: boolean, disabil
 export const FHA_UPFRONT_MIP_RATE = 0.0175;
 
 /**
+ * Above this base loan the higher annual MIP rates apply. HUD Handbook 4000.1
+ * Appendix 1.0 prints $726,200, and the handbook as revised on 12 August 2026
+ * still does. Mortgagee Letter 2023-05 describes the threshold in its summary as
+ * the national conforming loan limit, which is now higher; this follows the
+ * printed table.
+ */
+export const FHA_MIP_LOAN_THRESHOLD = 726_200;
+
+/**
  * Annual MIP, charged monthly. The rate depends on term, LTV, and whether the
- * loan is above the current conforming baseline.
+ * base loan is above FHA_MIP_LOAN_THRESHOLD.
  *
  * The duration rule is separate from the rate and is the part that hurts:
  * put less than 10% down and you pay MIP for the entire life of the loan.
@@ -70,10 +79,9 @@ export function fhaAnnualMipRate(args: {
   baseLoanAmount: number;
   ltv: number;
   termYears: number;
-  conformingBaseline: number;
 }): number {
-  const { baseLoanAmount, ltv, termYears, conformingBaseline } = args;
-  const large = baseLoanAmount > conformingBaseline;
+  const { baseLoanAmount, ltv, termYears } = args;
+  const large = baseLoanAmount > FHA_MIP_LOAN_THRESHOLD;
 
   if (termYears > 15) {
     if (!large) return ltv > 0.95 ? 0.0055 : 0.005;

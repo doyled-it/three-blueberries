@@ -67,7 +67,7 @@ import {
   statutoryRentCap,
 } from "../../lib/rent-vs-buy.ts";
 import { bridgeScenario } from "../../lib/scenario-bridge.ts";
-import { recommend } from "../../lib/recommendation.ts";
+import { recommend, raceInputFor, assumptionNote } from "../../lib/recommendation.ts";
 import {
   attachChartHover,
   attachStackHover,
@@ -367,7 +367,7 @@ function render(): void {
     <div class="stat">
       <span class="stat__label">Cash to close</span>
       <span class="stat__value">${money(result.cashToClose.total)}</span>
-      <span class="stat__note">${money(result.cashToClose.downPayment)} down, plus closing costs and impounds.</span>
+      <span class="stat__note">${money(result.cashToClose.downPayment)} down, plus closing costs and prepaid tax and insurance.</span>
     </div>
     <div class="stat ${q.dtiIsGuideline ? "" : q.passesDti ? "stat--pass" : "stat--fail"}">
       <span class="stat__label">Your debt-to-income</span>
@@ -1114,20 +1114,15 @@ function renderRentVsBuy(input: ScenarioInput): void {
   // lend, is the cash there) with this rent-versus-buy result, because a reader
   // asking "should I buy it" is asking about all three and only the third is
   // assumption-heavy.
-  const rec = recommend(
-    input,
-    result,
-    decision,
-    holdYears,
-    {
-      currentSavings: num("currentSavings", 0),
-      monthlySavings: num("monthlySavings", 0),
-      savingsReturn: num("investReturn", 100) / 1000,
-      currentRent: rent,
-      rentGrowth,
-    },
-    appreciation
-  );
+  // One description of the saver, used by the answer and by the savings panel.
+  const saver = {
+    currentSavings: num("currentSavings", 0),
+    monthlySavings: num("monthlySavings", 0),
+    savingsReturn: num("investReturn", 100) / 1000,
+    currentRent: rent,
+    rentGrowth,
+  };
+  const rec = recommend(input, result, decision, holdYears, saver, appreciation);
 
   const ANSWER_CLASS: Record<typeof rec.answer, string> = {
     yes: "recommendation--yes",
@@ -1198,21 +1193,14 @@ function renderRentVsBuy(input: ScenarioInput): void {
     `its first 15 years, a rolling window, not a fixed build date.`;
 
   // --- the savings treadmill ---
-  const race = savingsRace({
-    targetPrice: input.purchasePrice,
-    downPaymentPercent: downPercent,
-    closingCostRate,
-    currentSavings: num("currentSavings", 0),
-    monthlySavings: num("monthlySavings", 0),
-    savingsReturn: 0.045,
-    homeAppreciation: appreciation,
-  });
+  const raceInput = raceInputFor(input, result, saver, appreciation);
+  const race = savingsRace(raceInput);
 
   $("savingsRace").innerHTML = `
     <div class="stat">
       <span class="stat__label">Cash needed today</span>
       <span class="stat__value">${money(race.cashNeededToday)}</span>
-      <span class="stat__note">Down payment plus closing costs on ${money(input.purchasePrice)}.</span>
+      <span class="stat__note">Down payment, closing costs and prepaid tax and insurance on ${money(input.purchasePrice)}.</span>
     </div>
     <div class="stat ${race.losingGround ? "stat--fail" : "stat--pass"}">
       <span class="stat__label">Time to get there</span>
@@ -1224,10 +1212,10 @@ function renderRentVsBuy(input: ScenarioInput): void {
     <div class="stat ${race.losingGround ? "stat--fail" : "stat--pass"}">
       <span class="stat__label">The race</span>
       <span class="stat__value">${money(race.savingsGrowBy - race.targetGrowsBy)}<span class="stat__unit">/yr ${race.losingGround ? "behind" : "ahead"}</span></span>
-      <span class="stat__note">Your savings grow ${money(race.savingsGrowBy)}/yr. The deposit you need grows ${money(race.targetGrowsBy)}/yr.</span>
+      <span class="stat__note">Your savings grow ${money(race.savingsGrowBy)}/yr. The cash you need grows ${money(race.targetGrowsBy)}/yr.</span>
     </div>`;
 
-  $("savingsVerdict").textContent = race.verdict;
+  $("savingsVerdict").textContent = `${race.verdict} ${assumptionNote(raceInput)}`;
   $("savingsVerdict").className = `verdict ${race.losingGround ? "verdict--no" : "verdict--yes"}`;
 }
 

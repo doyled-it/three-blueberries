@@ -6,39 +6,41 @@
  * benefit by the amount your itemised deductions exceed the standard deduction,
  * and the largest of those other deductions, state and local tax, is capped.
  *
- * These are 2026 figures. They move every year, and two of them are scheduled to
- * move sharply: the SALT cap reverts to $10,000 after 2029.
+ * The year follows the same date switch as the loan limits. These figures move
+ * every year, and the SALT cap reverts to $10,000 after 2029.
  */
 
-/** 2026 federal standard deduction, by filing status. Rev. Proc. 2025-32. */
-export const STANDARD_DEDUCTION_2026 = {
-  single: 16_100,
-  marriedFilingJointly: 32_200,
-} as const;
+/** The tax years this page has figures for. */
+export type TaxYear = 2026 | 2027;
 
 /**
- * 2026 state and local tax deduction cap.
- *
- * The One Big Beautiful Bill Act replaced the flat $10,000 cap with $40,000 for
- * 2025, rising 1% a year through 2029 and reverting to $10,000 in 2030.
+ * Federal standard deduction, by filing status.
+ * 2026: IRS Rev. Proc. 2025-32. 2027: IRS Rev. Proc. 2026-35.
  */
-export const SALT_CAP_2026 = 40_400;
+export const STANDARD_DEDUCTION: Record<TaxYear, { single: number; marriedFilingJointly: number }> = {
+  2026: { single: 16_100, marriedFilingJointly: 32_200 },
+  2027: { single: 16_600, marriedFilingJointly: 33_200 },
+};
 
 /**
- * Above this modified AGI the raised cap is clawed back at 30 cents on the
- * dollar, down to a floor of $10,000. Two California incomes clear it easily,
- * and a household that trips it loses most of the deduction the calculator
- * would otherwise credit them with.
+ * State and local tax deduction cap, 26 U.S.C. 164(b)(7) as added by Public Law
+ * 119-21, section 70120: $40,400 for 2026, then 101% of the year before through
+ * 2029, then $10,000. Above the income threshold ($505,000 for 2026, also rising
+ * 1%) the cap is clawed back at 30 cents on the dollar, to a floor of $10,000.
  */
-export const SALT_PHASEOUT_START_2026 = 505_000;
+export const SALT: Record<TaxYear, { cap: number; phaseoutStart: number }> = {
+  2026: { cap: 40_400, phaseoutStart: 505_000 },
+  2027: { cap: 40_804, phaseoutStart: 510_050 },
+};
 export const SALT_PHASEOUT_RATE = 0.3;
 export const SALT_FLOOR = 10_000;
 
-/** The SALT cap actually available at a given income. */
-export function saltCap(modifiedAgi: number): number {
-  if (modifiedAgi <= SALT_PHASEOUT_START_2026) return SALT_CAP_2026;
-  const clawback = (modifiedAgi - SALT_PHASEOUT_START_2026) * SALT_PHASEOUT_RATE;
-  return Math.max(SALT_CAP_2026 - clawback, SALT_FLOOR);
+/** The SALT cap actually available at a given income in a given year. */
+export function saltCap(modifiedAgi: number, year: TaxYear): number {
+  const { cap, phaseoutStart } = SALT[year];
+  if (modifiedAgi <= phaseoutStart) return cap;
+  const clawback = (modifiedAgi - phaseoutStart) * SALT_PHASEOUT_RATE;
+  return Math.max(cap - clawback, SALT_FLOOR);
 }
 
 /**
@@ -46,7 +48,7 @@ export function saltCap(modifiedAgi: number): number {
  * anything. Two earners filing jointly get double the floor, which is why a
  * two-income household often gets less mortgage subsidy than one, not more.
  */
-export function standardDeductionFor(incomes: readonly number[]): number {
+export function standardDeductionFor(incomes: readonly number[], year: TaxYear): number {
   const earners = incomes.filter((i) => i > 0).length;
-  return earners >= 2 ? STANDARD_DEDUCTION_2026.marriedFilingJointly : STANDARD_DEDUCTION_2026.single;
+  return earners >= 2 ? STANDARD_DEDUCTION[year].marriedFilingJointly : STANDARD_DEDUCTION[year].single;
 }

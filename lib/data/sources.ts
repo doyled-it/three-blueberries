@@ -79,7 +79,27 @@ export const SOURCES = {
     asOf: "2023-03-20",
     kind: "published",
     caveat:
-      "The rate table is still in force. The loan-size threshold in the letter was the conforming limit at the time; it tracks the current-year conforming baseline.",
+      "The rate table is still in force. The letter's summary calls the loan-size threshold the national conforming loan limit, but its table prints $726,200, and so does the current handbook. This page uses $726,200.",
+  },
+
+  "hud-4000-1-appendix-1": {
+    id: "hud-4000-1-appendix-1",
+    title: "Single Family Housing Policy Handbook 4000.1, Appendix 1.0: Mortgage Insurance Premiums",
+    publisher: "U.S. Department of Housing and Urban Development",
+    url: "https://www.hud.gov/hud-partners/single-family-handbook-4000-1",
+    asOf: "2026-08-12",
+    kind: "published",
+  },
+
+  "cfr-24-203-284": {
+    id: "cfr-24-203-284",
+    title: "24 CFR 203.284: Calculation of up-front and annual mortgage insurance premiums",
+    publisher: "Electronic Code of Federal Regulations",
+    url: "https://www.ecfr.gov/current/title-24/section-203.284",
+    asOf: "2026-12-28",
+    kind: "published",
+    caveat:
+      "The annual premium is figured on the balance without the financed upfront premium. It is recalculated each year on a lower average balance, which this page does not model.",
   },
 
   "hud-ml-2025-23": {

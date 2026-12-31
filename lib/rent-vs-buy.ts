@@ -40,8 +40,15 @@ export const LONG_RUN_WAGE_GROWTH = (() => {
 export interface RentVsBuyInput {
   purchasePrice: number;
   downPaymentAmount: number;
-  /** Cash spent at closing that does not become equity. */
+  /** Cash spent at closing that is gone: fees, title, escrow charges. */
   closingCosts: number;
+  /**
+   * Property tax and insurance paid into escrow at closing. It is cash the buyer
+   * has to find, but it stays the buyer's money and comes back at sale or payoff,
+   * so it is never counted as burned. The year's tax and insurance it goes on to
+   * cover are already in the carrying cost.
+   */
+  escrowDeposit?: number;
   loanAmount: number;
   interestRate: number;
   termYears: number;
@@ -200,8 +207,9 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
   const points: YearPoint[] = [];
 
   let homeValue = input.purchasePrice;
-  // The renter keeps the cash the buyer spent on the down payment and closing.
-  let portfolio = input.downPaymentAmount + input.closingCosts;
+  // The renter keeps all the cash the buyer handed over at closing.
+  const escrowDeposit = input.escrowDeposit ?? 0;
+  let portfolio = input.downPaymentAmount + input.closingCosts + escrowDeposit;
   let rent = input.monthlyRent;
   let carrying = input.monthlyCarryingCosts;
   const mi = input.monthlyMortgageInsurance ?? 0;
@@ -263,7 +271,8 @@ export function compareRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
     carrying *= 1 + input.propertyTaxGrowth;
 
     const equity = homeValue - endBalance;
-    const buyNetWorth = homeValue * (1 - input.sellingCostRate) - endBalance;
+    // The escrow deposit is returned at sale, without interest.
+    const buyNetWorth = homeValue * (1 - input.sellingCostRate) - endBalance + escrowDeposit;
 
     points.push({
       year,
@@ -569,11 +578,13 @@ export interface ScalingCosts {
    * itemised panel used the real balance, which is $21,500 on a $1M VA purchase.
    */
   financedFeeRate?: number;
+  /** Escrow deposit as a share of price. See RentVsBuyInput.escrowDeposit. */
+  escrowRate?: number;
 }
 
 export type SweepBase = Omit<
   RentVsBuyInput,
-  "purchasePrice" | "downPaymentAmount" | "loanAmount" | "closingCosts" | "monthlyCarryingCosts" | "monthlyMaintenance"
+  "purchasePrice" | "downPaymentAmount" | "loanAmount" | "closingCosts" | "escrowDeposit" | "monthlyCarryingCosts" | "monthlyMaintenance"
 >;
 
 export function atPrice(
@@ -592,6 +603,7 @@ export function atPrice(
     downPaymentAmount: down,
     loanAmount: loan,
     closingCosts: price * closingCostRate,
+    escrowDeposit: price * (costs.escrowRate ?? 0),
     monthlyCarryingCosts: (price * costs.carryingRate) / 12 + costs.fixedMonthly,
     monthlyMaintenance: (price * costs.maintenanceRate) / 12,
     // Mortgage insurance has to be charged here too. Omitting it let the price
@@ -708,6 +720,7 @@ function scenarioAtPrice(
     downPaymentAmount: down,
     loanAmount: loan,
     closingCosts: price * closingCostRate,
+    escrowDeposit: price * (costs.escrowRate ?? 0),
     monthlyCarryingCosts: (price * costs.carryingRate) / 12 + costs.fixedMonthly,
     monthlyMaintenance: (price * costs.maintenanceRate) / 12,
     monthlyMortgageInsurance: ((costs.mortgageInsuranceRate ?? 0) * loan) / 12,
