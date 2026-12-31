@@ -25,7 +25,7 @@
  * offer will do to the price. Those decide more purchases than anything here.
  */
 
-import type { ScenarioInput, ScenarioResult } from "./types.ts";
+import type { Qualification, ScenarioInput, ScenarioResult } from "./types.ts";
 import type { DecisionThresholds, SavingsRaceInput } from "./rent-vs-buy.ts";
 import { savingsRace, LONG_RUN_WAGE_GROWTH } from "./rent-vs-buy.ts";
 import { DTI_CEILINGS } from "./data/programs.ts";
@@ -119,6 +119,39 @@ const NEVER_AHEAD = "On these assumptions renting and investing stays ahead for 
 /** What every headline that rests on the ratio has to say about the rest of underwriting. */
 const DTI_ONLY = "Only debt-to-income was tested, not the lender's other rules.";
 
+/**
+ * Where the ratio stands against the line this page draws.
+ *   within      the loan's own test passes.
+ *   above-line  over the line the page assumes, but nothing firm stops it: the verdict says "Only if".
+ *   stops       something firm stops it: payments that reach the whole income (arithmetic),
+ *               VA's residual income failing, or conventional above the 50% Fannie Mae's
+ *               automated underwriting allows (B3-6-02).
+ */
+export function dtiStanding(input: ScenarioInput, q: Qualification): "within" | "above-line" | "stops" {
+  if (q.passesDti) return "within";
+  const residualFails = !!q.residualIncome && !q.residualIncome.passes;
+  const paymentsReachIncome = !(q.backEndDti < 1);
+  const conventionalOverMax = input.loanType === "conventional" && q.backEndDti > DTI_CEILINGS.conventional.max;
+  return paymentsReachIncome || residualFails || conventionalOverMax ? "stops" : "above-line";
+}
+
+/** The debt-to-income card: the same line and the same reading as the verdict, so they cannot disagree. */
+export function dtiCard(input: ScenarioInput, q: Qualification): { tone: "pass" | "warn" | "fail" | "none"; note: string } {
+  if (q.dtiIsGuideline) {
+    return {
+      tone: "none",
+      note: `VA's guideline is ${pct(q.dtiCeiling, 0)}, and it is not a ceiling. The card below is the test that decides.`,
+    };
+  }
+  const standing = dtiStanding(input, q);
+  const line = pct(q.dtiCeiling, 0);
+  if (standing === "within") return { tone: "pass", note: `Within the ${line} ceiling this page assumes.` };
+  if (standing === "above-line") {
+    return { tone: "warn", note: `Above the ${line} ceiling this page assumes. Some approvals go higher.` };
+  }
+  return { tone: "fail", note: `Above the ${line} ceiling this page assumes, and past the point where the verdict says No.` };
+}
+
 export function recommend(
   input: ScenarioInput,
   result: ScenarioResult,
@@ -167,9 +200,9 @@ export function recommend(
   const isVa = input.loanType === "va";
   const residualFails = !!q.residualIncome && !q.residualIncome.passes;
   const paymentsReachIncome = !(q.backEndDti < 1);
-  const conventionalOverMax = input.loanType === "conventional" && q.backEndDti > programMax;
-  const flatNo = !q.passesDti && (paymentsReachIncome || residualFails || conventionalOverMax);
-  const aboveCeilingOnly = !q.passesDti && !flatNo;
+  const standing = dtiStanding(input, q);
+  const flatNo = standing === "stops";
+  const aboveCeilingOnly = standing === "above-line";
   /** The ratio the page draws its line at: VA's own guideline is not a line, so its 60% is. */
   const pageLine = isVa ? programMax : q.dtiCeiling;
   const grossIncome = input.household.grossAnnualIncomes.reduce((a, b) => a + b, 0);

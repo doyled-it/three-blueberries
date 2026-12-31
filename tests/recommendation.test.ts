@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { evaluateScenario } from "../lib/mortgage.ts";
 import { bridgeScenario } from "../lib/scenario-bridge.ts";
 import { decide, compareRentVsBuy } from "../lib/rent-vs-buy.ts";
-import { recommend, type SavingsPosition } from "../lib/recommendation.ts";
+import { recommend, dtiCard, type SavingsPosition } from "../lib/recommendation.ts";
 import { CA_COUNTIES, type CaCounty } from "../lib/data/ca-loan-limits.ts";
 import type { ScenarioInput } from "../lib/types.ts";
 
@@ -606,6 +606,27 @@ test("follow-up: VA above 60% with residual income passing is Only if, calls 60%
   const income = namedIncome(found!.rec.headline);
   const again = evaluateScenario({ ...found!.result.input, household: { ...found!.result.input.household, grossAnnualIncomes: [income] } });
   assert.ok(again.qualification.passesDti);
+});
+
+test("M4: the warning and the card call 45% a ceiling this page assumes, and the card is not a fail where the verdict says Only if", () => {
+  const above = recFor({ ...BASE_INPUT, household: { grossAnnualIncomes: [170_000], monthlyDebts: 750, size: 2 } } as ScenarioInput);
+  assert.equal(above.rec.answer, "conditional");
+  const warning = above.result.warnings.find((w) => /debt-to-income ratio is above/.test(w)) ?? "";
+  assert.ok(warning, "expected the above-ceiling warning");
+  assert.doesNotMatch(warning, /typically approves/);
+  assert.match(warning, /ceiling this page assumes/);
+  const card = dtiCard(above.result.input, above.result.qualification);
+  assert.notEqual(card.tone, "fail");
+  assert.match(card.note, /ceiling this page assumes/);
+  assert.doesNotMatch(card.note, /for this program/);
+
+  const stop = recFor({ ...BASE_INPUT, household: { grossAnnualIncomes: [110_000], monthlyDebts: 750, size: 2 } } as ScenarioInput);
+  assert.equal(stop.rec.answer, "no");
+  assert.equal(dtiCard(stop.result.input, stop.result.qualification).tone, "fail");
+
+  const within = recFor({ ...BASE_INPUT } as ScenarioInput);
+  assert.equal(dtiCard(within.result.input, within.result.qualification).tone, "pass");
+  assert.match(dtiCard(within.result.input, within.result.qualification).note, /Within the 45% ceiling this page assumes/);
 });
 
 test("follow-up: debt payments at or above the whole income are a flat No for every loan type", () => {

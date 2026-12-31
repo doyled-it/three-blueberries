@@ -707,7 +707,8 @@ function buildWarnings(input: ScenarioInput, loan: LoanFacts, qualification: Qua
   } else if (!qualification.passesDti) {
     warnings.push(
       `At ${pct(qualification.backEndDti, 1)}, your debt-to-income ratio is above the ${pct(qualification.dtiCeiling, 0)} ceiling this ` +
-        `program typically approves. You would need ${money(qualification.incomeRequiredAnnual)}/year, or less monthly debt, or a cheaper house.`
+        `page assumes. Some approvals go higher. You would need ${money(qualification.incomeToPassAnnual)}/year to get under it, ` +
+        `or less monthly debt, or a cheaper house.`
     );
   }
 

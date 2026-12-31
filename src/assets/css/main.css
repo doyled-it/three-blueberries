@@ -529,6 +529,9 @@ input::placeholder {
 .stat--fail {
   box-shadow: inset 3px 0 0 var(--bad);
 }
+.stat--warn {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
 .stat__label {
   display: block;
   color: var(--ink-4);

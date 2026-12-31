@@ -72,7 +72,7 @@ import {
 import { bridgeScenario } from "../../lib/scenario-bridge.ts";
 import { longDate, recordPeriod, type LatestRate } from "../../lib/latest-rate.ts";
 import { CALIFORNIA_ITEMISED_LIMIT_YEAR, CALIFORNIA_SCHEDULE_YEAR } from "../../lib/data/income-tax.ts";
-import { recommend, raceInputFor, assumptionNote } from "../../lib/recommendation.ts";
+import { recommend, dtiCard, raceInputFor, assumptionNote } from "../../lib/recommendation.ts";
 import {
   attachChartHover,
   attachStackHover,
@@ -347,6 +347,7 @@ function render(): void {
   // Empty-state cards used to render a literal ", " as their value, which is the
   // separator from an earlier template left behind by an edit.
   const NOT_AVAILABLE = "&mdash;".replace("&mdash;", "—");
+  const { tone: dtiTone, note: dtiNote } = dtiCard(input, q);
 
   $("qualification").innerHTML = `
     <div class="stat">
@@ -385,14 +386,10 @@ function render(): void {
       <span class="stat__value">${money(result.cashToClose.total)}</span>
       <span class="stat__note">${money(result.cashToClose.downPayment)} down, plus closing costs and prepaid tax and insurance.</span>
     </div>
-    <div class="stat ${q.dtiIsGuideline ? "" : q.passesDti ? "stat--pass" : "stat--fail"}">
+    <div class="stat ${dtiTone === "pass" ? "stat--pass" : dtiTone === "fail" ? "stat--fail" : dtiTone === "warn" ? "stat--warn" : ""}">
       <span class="stat__label">Your debt-to-income</span>
       <span class="stat__value">${Number.isFinite(q.backEndDti) ? pct(q.backEndDti, 1) : NOT_AVAILABLE}</span>
-      <span class="stat__note">${
-        q.dtiIsGuideline
-          ? `VA's guideline is ${pct(q.dtiCeiling, 0)}, and it is not a ceiling. The card below is the test that decides.`
-          : `${q.passesDti ? "Within" : "Above"} the ${pct(q.dtiCeiling, 0)} ceiling for this program.`
-      }</span>
+      <span class="stat__note">${dtiNote}</span>
     </div>
     ${
       q.residualIncome
