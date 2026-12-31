@@ -614,8 +614,7 @@ function computeQualification(input: ScenarioInput, loan: LoanFacts, housingPaym
     );
 
     notes.push(
-      `VA weighs residual income above DTI. Clearing it can carry an approval well past ${(dtiCeiling * 100).toFixed(0)}%; ` +
-        `failing it sinks one that looks fine. The income figure named here passes both the residual test and the ` +
+      `The income figure named here passes both the residual test and the ` +
         `${(ceilingInfo.max * 100).toFixed(0)}% ceiling this page assumes, not what ${(dtiCeiling * 100).toFixed(0)}% DTI would need.`
     );
   }
@@ -706,8 +705,9 @@ function buildWarnings(input: ScenarioInput, loan: LoanFacts, qualification: Qua
         `At ${pct(qualification.backEndDti, 1)}, you are above VA's ${pct(qualification.dtiCeiling, 0)} guideline. That is not a cap. ` +
           (qualification.residualIncome?.passes
             ? `Residual income is what VA actually underwrites, and this clears it by ` +
-              `${money(qualification.residualIncome.available - qualification.residualIncome.required)}/month. Expect the lender to ` +
-              `document the compensating factors rather than decline it.`
+              `${money(qualification.residualIncome.available - qualification.residualIncome.required)}/month. Under 38 CFR 36.4340, a loan over ` +
+              `${pct(qualification.dtiCeiling, 0)} may be approved with a written justification from the underwriter's supervisor, ` +
+              `which is not required when residual income exceeds the guideline by at least 20%.`
             : `Residual income is what VA actually underwrites, and this does not clear it.`)
       );
     }
