@@ -18,7 +18,7 @@
  */
 
 import { balanceAfter, monthlyPayment } from "./amortization.ts";
-import { DEFAULT_COUNTY, historyFor } from "./data/history.ts";
+import { DEFAULT_COUNTY, historyFor, yearsBetween } from "./data/history.ts";
 import { CA_MEDIAN_INCOME } from "./data/signals.ts";
 import type { CaCounty } from "./data/ca-loan-limits.ts";
 
@@ -1109,11 +1109,11 @@ export interface AssumptionSet {
  * every county has a history there is no reason to guess with someone else's.
  */
 function annualisedAppreciation(county: CaCounty, years: number | null): number {
-  const { rows, stepMonths } = historyFor(county);
+  const { rows } = historyFor(county);
   const last = rows[rows.length - 1]!;
-  const wantedRows = years === null ? rows.length : Math.round((years * 12) / stepMonths) + 1;
-  const from = rows[Math.max(0, rows.length - wantedRows)]!;
-  const spanYears = ((rows.length - 1 - rows.indexOf(from)) * stepMonths) / 12;
+  const from =
+    years === null ? rows[0]! : (rows.findLast((r) => yearsBetween(r[0], last[0]) >= years) ?? rows[0]!);
+  const spanYears = yearsBetween(from[0], last[0]);
   if (spanYears <= 0 || from[1] <= 0) return 0;
   return Math.pow(last[1] / from[1], 1 / spanYears) - 1;
 }

@@ -17,15 +17,15 @@
 
 import { monthlyPayment } from "./amortization.ts";
 import { MORTGAGE_DELINQUENCY } from "./data/signals.ts";
-import { DEFAULT_COUNTY, historyFor, type CountyHistory, type HistoryRow } from "./data/history.ts";
+import { DEFAULT_COUNTY, historyFor, yearsBetween, type CountyHistory, type HistoryRow } from "./data/history.ts";
 import type { CaCounty } from "./data/ca-loan-limits.ts";
 import { LATEST_RATE_ESTIMATE, latestRateLabel, type LatestRate } from "./latest-rate.ts";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
 /** n rows span n-1 steps, not n. Counting rows overstated every record by a period. */
-const yearsOfData = (rowCount: number, stepMonths: number): number =>
-  Math.round(((rowCount - 1) * stepMonths) / 12);
+const yearsOfData = (rows: ReadonlyArray<readonly [string, ...unknown[]]>): number =>
+  Math.round(yearsBetween(rows[0]![0], rows[rows.length - 1]![0]));
 
 export interface MonthPoint {
   month: string;
@@ -598,7 +598,7 @@ export function defaultCrashPreset(county: CaCounty = DEFAULT_COUNTY): CrashPres
  * numbers.
  */
 export function historicalContext(county: CaCounty = DEFAULT_COUNTY, latestRate?: LatestRate | null) {
-  const { rows, stepMonths, place } = historyFor(county);
+  const { rows, place } = historyFor(county);
   const drops = findDrawdowns(10, county);
   const worst = drops.reduce((a, b) => (b.depthPercent < a.depthPercent ? b : a), drops[0]!);
   const status = currentStatus(36, county);
@@ -633,14 +633,14 @@ export function historicalContext(county: CaCounty = DEFAULT_COUNTY, latestRate?
 
   const declineCaveat =
     drops.length === 1
-      ? `One decline over 10% in ${yearsOfData(rows.length, stepMonths)} years is an anecdote, not a sample. Anyone who claims to know what happens next is selling something.`
-      : `${drops.length} declines over 10% in ${yearsOfData(rows.length, stepMonths)} years is not a sample you can forecast from. Anyone who claims to know what happens next is selling something.`;
+      ? `One decline over 10% in ${yearsOfData(rows)} years is an anecdote, not a sample. Anyone who claims to know what happens next is selling something.`
+      : `${drops.length} declines over 10% in ${yearsOfData(rows)} years is not a sample you can forecast from. Anyone who claims to know what happens next is selling something.`;
 
   return {
     place,
     // n rows span n-1 steps. Counting the row count overstated every record by
     // one period, so "50 years" was really 49 and change.
-    yearsOfData: yearsOfData(rows.length, stepMonths),
+    yearsOfData: yearsOfData(rows),
     declines: drops,
     worst,
     status,
