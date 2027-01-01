@@ -32,6 +32,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fredSeries } from "./fred.mjs";
+import { localDate } from "./local-date.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(root, "data", "panel.json");
@@ -116,7 +117,7 @@ const national = Object.fromEntries(nationalEntries);
 
 const panel = {
   generatedFrom: "https://fred.stlouisfed.org/ (FHFA All-Transactions House Price Index)",
-  retrieved: new Date().toISOString().slice(0, 10),
+  retrieved: localDate(),
   metros: Object.fromEntries(metroEntries),
   national,
 };

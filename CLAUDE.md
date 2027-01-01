@@ -249,7 +249,7 @@ when they were written and became false when the data underneath moved, mostly a
 county got its own history. The pattern is worth internalising because it will happen again:
 
 - **A number written into a string is a number nobody will ever update.** "The milder of the two
-  declines on record" (17 counties have one, 16 have three), "the 2008 crash was 42%" (24 counties
+  declines on record" (17 counties had one, 16 had three, at that audit), "the 2008 crash was 42%" (24 counties
   fell further), "74 months, twice as long as 2006-09" (San Diego's own figures are 63 and 1.6x),
   "n=449" (a monthly-series figure on a quarterly series). Every one of these is now derived.
 - **The tests pinned the wording, so they passed.** `assert.match(basis, /milder/i)` went green for

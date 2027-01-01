@@ -26,6 +26,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fredSeries } from "./fred.mjs";
+import { localDate } from "./local-date.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(root, "lib", "data", "signals.ts");
@@ -62,7 +63,7 @@ const body = `// GENERATED FILE. Do not edit by hand.
 //     https://fred.stlouisfed.org/series/${SERIES.delinquency}
 //   ${SERIES.caUnemployment}  California unemployment rate
 //
-// Retrieved: ${new Date().toISOString().slice(0, 10)}
+// Retrieved: ${localDate()}
 //
 // READ THE CAVEATS IN lib/signals.ts BEFORE PUTTING ANY OF THIS ON SCREEN.
 // In particular MSACSR is NEW CONSTRUCTION ONLY and reads far higher than the

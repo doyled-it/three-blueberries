@@ -183,6 +183,8 @@ export interface CurrentStatus {
   periodNoun: "quarter" | "year";
   /** Latest 12 months, oldest first, for a sparkline. */
   trailing12: ReadonlyArray<{ month: string; index: number; changePercent: number }>;
+  /** A decline past 10% whose lowest point is the latest reading, whenever its peak was. */
+  openDecline: Pick<Drawdown, "peakMonth" | "depthPercent"> | null;
 }
 
 export function currentStatus(lookbackMonths = 36, county: CaCounty = DEFAULT_COUNTY): CurrentStatus {
@@ -224,6 +226,7 @@ export function currentStatus(lookbackMonths = 36, county: CaCounty = DEFAULT_CO
     periodLabel: stepMonths === 12 ? "annual" : "quarterly",
     periodNoun: stepMonths === 12 ? "year" : "quarter",
     trailing12,
+    openDecline: findDrawdowns(10, county).find((d) => d.inProgress) ?? null,
   };
 }
 
@@ -530,7 +533,7 @@ export interface CrashPreset {
  *
  * Everything here is per county and NOTHING may be hardcoded from San Diego's
  * record. Three separate strings used to be: "the milder of the two declines"
- * (17 counties have one decline, 16 have three), "the 2008 crash was 42%" (24
+ * (at the time, 17 counties had one decline and 16 had three), "the 2008 crash was 42%" (24
  * counties fell further than the 50% this preset offers), and "74 months, twice
  * as long as 2006-09" (San Diego's own figures are 63 months and 1.6x). All of
  * them are derived now.
@@ -749,11 +752,19 @@ export function dataThroughNote(county: CaCounty): string {
 
 /** What the latest reading says about whether prices are falling. */
 export function fallingNote(
-  status: Pick<CurrentStatus, "consecutiveDeclines" | "percentOffRecentPeak" | "month">,
+  status: Pick<CurrentStatus, "consecutiveDeclines" | "percentOffRecentPeak" | "month" | "openDecline">,
 ): string {
-  const { consecutiveDeclines, percentOffRecentPeak, month } = status;
+  const { consecutiveDeclines, percentOffRecentPeak, month, openDecline } = status;
+  // The card's percentage is against a 36-month peak. A decline that began before
+  // that window can be past 10% while the card shows less.
+  if (openDecline && percentOffRecentPeak > -10) {
+    return (
+      `Counted from its peak in ${longMonth(openDecline.peakMonth)} it is down ` +
+      `${Math.abs(openDecline.depthPercent).toFixed(1)}%, past the 10% this page counts as a decline.`
+    );
+  }
   if (percentOffRecentPeak <= -10) return "That is already past the 10% this page counts as a decline.";
-  if (percentOffRecentPeak <= -1) return "Real, but small.";
+  if (percentOffRecentPeak <= -1) return "Real, but short of the 10% this page counts as a decline.";
   if (consecutiveDeclines > 0) return "That is still a very small dip.";
   return `Through ${longMonth(month)}, nothing was falling here.`;
 }

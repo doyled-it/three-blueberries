@@ -30,6 +30,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { localDate } from "./local-date.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(root, "data", "international.json");
@@ -141,7 +142,7 @@ for (const [code, name] of Object.entries(COUNTRIES)) {
 
 const payload = {
   generatedFrom: "https://fred.stlouisfed.org/ (BIS and OECD source series)",
-  retrieved: new Date().toISOString().slice(0, 10),
+  retrieved: localDate(),
   note: "Quarterly real residential property prices with credit and macro controls. See scripts/fetch-international.mjs for provenance.",
   countries,
 };

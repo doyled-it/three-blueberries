@@ -10,7 +10,7 @@
 //     https://fred.stlouisfed.org/series/DRSFRMACBS
 //   CAUR  California unemployment rate
 //
-// Retrieved: 2027-01-01
+// Retrieved: 2026-12-31
 //
 // READ THE CAVEATS IN lib/signals.ts BEFORE PUTTING ANY OF THIS ON SCREEN.
 // In particular MSACSR is NEW CONSTRUCTION ONLY and reads far higher than the

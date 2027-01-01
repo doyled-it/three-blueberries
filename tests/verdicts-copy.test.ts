@@ -42,7 +42,7 @@ test("I7 and I8: no commuter or causal claim, no unsourced buyer claim", () => {
 test("I1: the history panel dates 'nothing is falling'", () => {
   assert.doesNotMatch(app, /`Nothing is falling here yet\.`/);
   assert.match(app, /fallingNote\(status\)/);
-  const note = fallingNote({ consecutiveDeclines: 0, percentOffRecentPeak: 0, month: "2026-09" });
+  const note = fallingNote({ consecutiveDeclines: 0, percentOffRecentPeak: 0, month: "2026-09", openDecline: null });
   assert.equal(note, "Through September 2026, nothing was falling here.");
 });
 

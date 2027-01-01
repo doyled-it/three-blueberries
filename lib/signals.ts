@@ -346,7 +346,7 @@ export function crashSignals(
   const troughYear = TROUGH_2009.slice(0, 4);
 
   // How many declines this county actually has. "Both declines on record" is
-  // wrong in the 17 counties with one and the 16 with three.
+  // wrong in every county with one and every county with three.
   const declineCount = findDrawdowns(10, county).length;
   const declinePhrase =
     declineCount === 1
@@ -373,7 +373,7 @@ export function crashSignals(
       level: levelFor(shareBelow(series.map((p) => p.paymentToIncome), latest.paymentToIncome)),
       // "About what it cost at the 2006 peak" was hardcoded prose printed over
       // per-county numbers that contradicted it, and "both declines" is wrong in
-      // the 17 counties with one and the 16 with three.
+      // every county with one and every county with three.
       reading: (() => {
         const then = (at(PEAK_2006)?.paymentToIncome ?? 0) * 100;
         const versusPeak = (nowPct: number) => {
@@ -600,7 +600,7 @@ export function crashSignals(
       })(),
       "Supply and delinquency are national; unemployment and income are STATEWIDE California, not your county. Income is annual, ending " +
         SIGNALS_INCOME_LAST_YEAR +
-        ", carried forward after that, which OVERSTATES the burden since incomes kept rising.",
+        ", carried forward after that, which overstates the burden if incomes have risen since.",
       SPIKE_CAVEAT,
       "Every indicator here is backward-looking. Markets turn on what has not happened yet.",
     ],

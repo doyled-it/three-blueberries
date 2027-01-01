@@ -256,6 +256,10 @@ export function cohortCopy(c: CohortComparison, year: number) {
           `${dollars(c.yourAssessedValue)} you'd be assessed at. California's Proposition 8 allows a temporary ` +
           `reduction when market value falls below that figure. This panel does not model it, so read their tax as ` +
           `the most they would pay.`,
+    gapNote:
+      (Math.round(c.prop13Advantage) >= 0 ? "Prop 13 is why the gap persists. " : "") +
+      `Their assessed value can rise at most 2% a year whatever the house is worth; yours resets to what you ` +
+      `pay, the day you pay it.`,
     gainNote: rose
       ? `After ${years} years they've captured ${dollars(c.equityGained)} in appreciation, which becomes the down ` +
         `payment on the next house. This is how repeat buyers outbid you. The median repeat buyer is 62 and arrives ` +

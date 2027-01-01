@@ -608,7 +608,7 @@ function renderCohort(input: ScenarioInput): void {
   $("cohortNotes").innerHTML = [
     copy.gainNote,
     `A second income raises what a household can borrow. In NAR's 2026 Profile of Home Buyers and Sellers, 47% of first-time buyers were married couples.`,
-    `Prop 13 is why the gap persists. Their assessed value can rise at most 2% a year whatever the house is worth; yours resets to what you pay, the day you pay it.`,
+    copy.gapNote,
   ]
     .map((n) => `<li>${n}</li>`)
     .join("");
