@@ -40,9 +40,9 @@ import pypdf
 
 # The FAIR Plan renames these every quarter with the as-of date in the filename.
 # Find the current ones at https://www.cfpnet.com/key-statistics-data/
-AS_OF = "2026-06-30"
-POLICY_URL = "https://www.cfpnet.com/wp-content/uploads/2026/07/Policies-by-category-DWE-as-of-260630-DL-260717v001.pdf"
-PREMIUM_URL = "https://www.cfpnet.com/wp-content/uploads/2026/07/Premium-by-category-DWE-as-of-260630-DL-260717v001.pdf"
+AS_OF = "2026-09-30"
+POLICY_URL = "https://www.cfpnet.com/wp-content/uploads/2026/10/Policies-by-category-DWE-as-of-260930-DL-261019v001.pdf"
+PREMIUM_URL = "https://www.cfpnet.com/wp-content/uploads/2026/10/Premium-by-category-DWE-as-of-260930-DL-261019v001.pdf"
 
 # Department of Finance E-5, published every May.
 E5_URL = (
@@ -51,11 +51,6 @@ E5_URL = (
     "E-5_2026_InternetVersion.xlsx"
 )
 E5_AS_OF = "2026-01-01"
-
-# Printed on the "All All All All" row of each PDF. The parse has to reproduce
-# these exactly or we are silently dropping ZIP codes.
-EXPECTED_POLICIES = 149_958 + 153_758 + 216_034
-EXPECTED_PREMIUM = 213_704_028 + 481_981_444 + 863_313_547
 
 COUNTY_COUNT = 58
 
@@ -82,7 +77,9 @@ class County:
 
 def fetch(url: str) -> bytes:
     print(f"  fetching {url.rsplit('/', 1)[-1]}")
-    with urllib.request.urlopen(url) as response:  # noqa: S310 - fixed, published URLs
+    # The FAIR Plan's site answers 403 to urllib's default User-Agent.
+    request = urllib.request.Request(url, headers={"User-Agent": "three-blueberries-data"})
+    with urllib.request.urlopen(request) as response:  # noqa: S310 - fixed, published URLs
         return response.read()
 
 
@@ -117,6 +114,61 @@ def parse_rows(pdf_bytes: bytes, *, money: bool) -> list[tuple[str, str, list[in
     return rows
 
 
+def dropped_rows(
+    policy_rows: list[tuple[str, str, list[int]]],
+    premium_rows: list[tuple[str, str, list[int]]],
+    policy_totals: list[int],
+) -> tuple[str, list[str], list[int], list[int]] | None:
+    """The county, ZIPs, policies and premium of rows the policy report failed to print.
+
+    The September 2026 policy report's total row counts two ZIPs it does not list,
+    while the premium report lists them. The totals give the missing counts exactly,
+    but not per ZIP, so this only works when every missing ZIP is in one county and
+    the counts are missing from precisely the columns that carry their premium.
+    Anything else stops the run.
+    """
+    listed = {(z, c) for z, c, _ in policy_rows}
+    priced = {(z, c) for z, c, _ in premium_rows}
+    if listed - priced:
+        sys.exit(f"FAIL: in the policy report but not the premium report: {sorted(listed - priced)}.")
+    orphaned = [(z, c, v) for z, c, v in premium_rows if (z, c) not in listed]
+
+    gap = [total - sum(v[i] for _, _, v in policy_rows) for i, total in enumerate(policy_totals)]
+    premium = [sum(v[i] for _, _, v in orphaned) for i in range(COLUMNS_PER_ROW)]
+    if not orphaned:
+        if any(gap):
+            sys.exit(f"FAIL: the policy rows do not add up to the report's total row: {gap}.")
+        return None
+
+    counties = {c for _, c, _ in orphaned}
+    if len(counties) != 1:
+        sys.exit(f"FAIL: ZIPs with premium and no policy row span {sorted(counties)}; cannot split the gap.")
+    if any(g < 0 or (g > 0) != (p > 0) for g, p in zip(gap, premium)):
+        sys.exit(f"FAIL: missing policies {gap} do not line up with the orphaned premium {premium}.")
+    return counties.pop(), sorted(z for z, _, _ in orphaned), gap, premium
+
+
+def parse_totals(pdf_bytes: bytes, *, money: bool) -> list[int]:
+    """The report's own "All All All All" row.
+
+    Read from the file instead of typed in, so a new quarter needs only AS_OF and the
+    two URLs. The ZIP rows still have to add up to it exactly.
+    """
+    for page in pypdf.PdfReader(io.BytesIO(pdf_bytes)).pages:
+        for line in page.extract_text().split("\n"):
+            if not line.strip().startswith("All All All All"):
+                continue
+            rest = line.strip()[len("All All All All"):]
+            if money:
+                values = [0 if t == "-" else int(t.replace(",", "")) for t in re.findall(r"(-|[\d,]+)\$", rest)]
+            else:
+                values = [int(t.replace(",", "")) for t in re.findall(r"[\d,]+", rest)]
+            if len(values) != COLUMNS_PER_ROW:
+                sys.exit("FAIL: the totals row did not parse. The layout has changed; fix the parser.")
+            return values
+    sys.exit("FAIL: no totals row in the report, so there is nothing to reconcile against.")
+
+
 def parse_detached_units(xlsx: bytes) -> dict[str, int]:
     """Single detached housing units by county, from the newest E-5 sheet."""
     workbook = openpyxl.load_workbook(io.BytesIO(xlsx), read_only=True, data_only=True)
@@ -140,18 +192,25 @@ def parse_detached_units(xlsx: bytes) -> dict[str, int]:
 
 def main() -> None:
     print("California FAIR Plan, residential policies by ZIP")
-    policy_rows = parse_rows(fetch(POLICY_URL), money=False)
-    premium_rows = parse_rows(fetch(PREMIUM_URL), money=True)
+    policy_pdf = fetch(POLICY_URL)
+    premium_pdf = fetch(PREMIUM_URL)
+    policy_rows = parse_rows(policy_pdf, money=False)
+    premium_rows = parse_rows(premium_pdf, money=True)
+    policy_totals = parse_totals(policy_pdf, money=False)
+    expected_policies = sum(policy_totals[i] for i in OWNER_OCCUPIED_COLUMNS)
+    expected_premium = sum(parse_totals(premium_pdf, money=True)[i] for i in OWNER_OCCUPIED_COLUMNS)
 
     premiums = {(z, c): v for z, c, v in premium_rows}
-    if len(premiums) != len(policy_rows):
-        sys.exit("FAIL: the two reports cover different ZIP codes.")
+    joined = [(z, c, v, premiums.get((z, c))) for z, c, v in policy_rows]
+    dropped = dropped_rows(policy_rows, premium_rows, policy_totals)
+    if dropped:
+        county, zips, policy_values, premium_values = dropped
+        count = sum(policy_values[i] for i in OWNER_OCCUPIED_COLUMNS)
+        print(f"  {county}: ZIPs {', '.join(zips)} missing from the policy report; {count} policies taken from its total row")
+        joined.append((zips[0], county, policy_values, premium_values))
 
     counties: dict[str, County] = defaultdict(County)
-    for zip_code, county, policy_values in policy_rows:
-        premium_values = premiums.get((zip_code, county))
-        if premium_values is None:
-            sys.exit(f"FAIL: {zip_code} ({county}) is in the policy report but not the premium report.")
+    for zip_code, county, policy_values, premium_values in joined:
         entry = counties[county]
         entry.zips.add(zip_code)
         entry.policies += sum(policy_values[i] for i in OWNER_OCCUPIED_COLUMNS)
@@ -161,10 +220,10 @@ def main() -> None:
 
     total_policies = sum(c.policies for c in counties.values())
     total_premium = sum(c.premium for c in counties.values())
-    if total_policies != EXPECTED_POLICIES:
-        sys.exit(f"FAIL: parsed {total_policies:,} policies, the report says {EXPECTED_POLICIES:,}.")
-    if total_premium != EXPECTED_PREMIUM:
-        sys.exit(f"FAIL: parsed ${total_premium:,} of premium, the report says ${EXPECTED_PREMIUM:,}.")
+    if total_policies != expected_policies:
+        sys.exit(f"FAIL: parsed {total_policies:,} policies, the report says {expected_policies:,}.")
+    if total_premium != expected_premium:
+        sys.exit(f"FAIL: parsed ${total_premium:,} of premium, the report says ${expected_premium:,}.")
     if len(counties) != COUNTY_COUNT:
         sys.exit(f"FAIL: {len(counties)} counties, California has {COUNTY_COUNT}.")
     print(f"  reconciled: {total_policies:,} policies, ${total_premium:,} of premium, {len(counties)} counties")

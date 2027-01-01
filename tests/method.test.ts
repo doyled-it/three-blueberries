@@ -196,9 +196,12 @@ test("F: a point of rent growth above wages takes 1% of a month's rent off next 
 
 test("F: the answer says rent eats into saving only when rent outruns wages", () => {
   const at = (rentGrowth: number) => recommendation({ ...SAVINGS, rentGrowth }).rec;
-  assert.doesNotMatch(JSON.stringify(at(0.035)), /eats into/);
+  assert.doesNotMatch(JSON.stringify(at(LONG_RUN_WAGE_GROWTH - 0.0001)), /eats into/);
+  assert.match(JSON.stringify(at(LONG_RUN_WAGE_GROWTH + 0.0001)), /eats into/);
   assert.match(JSON.stringify(at(0.06)), /rent rising 6\.0% a year is faster than wages[^"]*eats into/i);
   assert.match(at(0.035).headline, /what you save each month rising with wages/);
+  // With 2025 incomes, wages grew 3.43% a year, so the 3.5% default rent growth now outruns them.
+  assert.match(JSON.stringify(at(0.035)), /rent rising 3\.5% a year is faster than wages/i);
 });
 
 // VA: 38 CFR 36.4340(e), West region.

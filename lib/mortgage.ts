@@ -695,7 +695,13 @@ function buildWarnings(input: ScenarioInput, loan: LoanFacts, qualification: Qua
   // For VA the DTI figure is a guideline, so exceeding it is a note rather than a
   // failure. Emitting the standard warning here told a borrower who clears VA's
   // actual test that they needed more income than they already earn.
-  if (qualification.dtiIsGuideline) {
+  if (!(qualification.grossMonthlyIncome > 0)) {
+    // No income means no ratio to print: dividing by it read "At Infinity%".
+    warnings.push(
+      `With no income entered there is no debt-to-income ratio to test. ` +
+        `You would need ${money(qualification.incomeToPassAnnual)}/year for this house.`
+    );
+  } else if (qualification.dtiIsGuideline) {
     if (qualification.backEndDti > DTI_CEILINGS.va.max && qualification.residualIncome?.passes) {
       warnings.push(
         `At ${pct(qualification.backEndDti, 1)}, you are above VA's ${pct(qualification.dtiCeiling, 0)} guideline and above the ` +

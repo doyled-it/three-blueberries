@@ -2,35 +2,34 @@
  * Where in California the arithmetic still works, and what that costs you.
  *
  * The thesis panel says housing outran wages. Made county by county, that turns
- * out to be true in 24 counties and FALSE in 34, which sounds like it weakens
+ * out to be true in 29 counties and FALSE in 29, which sounds like it weakens
  * the argument. It does the opposite, once you look at which counties are which.
  *
- * The five counties where a median income buys most easily are Lassen (3.1x),
- * Modoc (3.8x), Siskiyou and Trinity (4.9x) and Sierra (5.0x). The five where it
- * buys least are San Francisco (12.5x), Orange and Marin (11.9x), and Santa
- * Barbara and Santa Cruz (11.8x). This list is derived; it used to name Santa
- * Clara and San Mateo, which are not in the worst five, and omit the two that
- * are. Recheck it against `allStandings()` after any data refresh rather than
+ * The five counties where a median income buys most easily are Lassen (3.0x),
+ * Modoc (3.2x), Trinity and Sierra (4.3x) and Tehama (4.4x). The five where it
+ * buys least are San Francisco (11.9x), Marin (11.7x), San Mateo (11.3x), Santa
+ * Cruz (10.7x) and Orange (10.5x). This list is derived. Recheck it against `allStandings()` after any data refresh rather than
  * trusting these names.
  *
  * The sharpest way to see this is to correlate what a county PAYS against how
  * many years of that pay a house there costs: the better a county pays, the
- * worse its housing multiple, at r = +0.71. Prices track pay at r = +0.91. That
- * is an association across 58 unweighted counties in one year (2023 incomes),
+ * worse its housing multiple, at r = +0.74. Prices track pay at r = +0.91. That
+ * is an association across 58 unweighted counties in one year (2025 incomes),
  * not evidence of what a raise does to anyone.
  *
  * That is a harder claim than "housing got expensive", and it is the one the
  * data actually supports:
  *
- *   the ten best-paying counties   ~$120,000 median income  ->  ~10.6x housing
- *   the ten worst-paying counties   ~$59,000 median income  ->   ~5.7x housing
+ *   the ten best-paying counties   ~$129,000 median income  ->   ~9.4x housing
+ *   the ten worst-paying counties   ~$66,000 median income  ->   ~5.2x housing
  *
  * Everything here is a snapshot, not a time series. It says nothing about
  * whether jobs are moving, only about where they are now and what housing costs
  * next to them. Do not let the copy imply a trend this cannot see.
  */
 
-import { COUNTY_ANCHOR, COUNTY_INCOME, COUNTY_INCOME_YEAR } from "./data/history.ts";
+import { COUNTY_ANCHOR, COUNTY_ANCHOR_MONTH, COUNTY_INCOME, COUNTY_INCOME_YEAR } from "./data/history.ts";
+import { longMonth } from "./signals.ts";
 import { CA_COUNTIES, type CaCounty } from "./data/ca-loan-limits.ts";
 
 export interface CountyStanding {
@@ -129,7 +128,8 @@ export function payTrap(sampleSize = 10): PayTrap {
 }
 
 export const WHERE_IT_WORKS_CAVEAT =
-  `Home values are Zillow's typical single-family value; incomes are each county's own Census median from ` +
-  `${COUNTY_INCOME_YEAR} (SAIPE), not a statewide figure. Home values are from the August 2026 data build, against ` +
-  `${COUNTY_INCOME_YEAR} incomes, so every multiple runs HIGH to the extent incomes have risen since. A snapshot, not a trend: it cannot see jobs arriving or leaving, and ` +
+  `Home values are Zillow's for ${longMonth(COUNTY_ANCHOR_MONTH)} (its typical single-family value); incomes are each ` +
+  `county's own Census median for ${COUNTY_INCOME_YEAR} (SAIPE), not a statewide figure. The values are newer than the ` +
+  `incomes, so every multiple runs HIGH to the extent incomes have risen since. A snapshot, not a trend: it cannot see ` +
+  `jobs arriving or leaving, and ` +
   `it says nothing about whether you would want to live in these places, which is what arithmetic is worst at.`;

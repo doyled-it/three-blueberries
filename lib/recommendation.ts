@@ -162,6 +162,15 @@ export function residualCardTone(input: ScenarioInput, q: Qualification): "pass"
 /** The "Income needed for this house" card: the figure and its note. */
 export function incomeCard(q: Qualification): { annual: number; note: string } {
   if (q.dtiIsGuideline) {
+    // The figure is the income from which every higher one passes. A step in the
+    // tax estimate can leave a passing income below it, and this may be yours.
+    const passesNow = !!q.residualIncome?.passes && q.backEndDti <= DTI_CEILINGS.va.max;
+    if (passesNow && q.incomeToPassAnnual > q.grossMonthlyIncome * 12) {
+      return {
+        annual: q.incomeToPassAnnual,
+        note: `Your income already passes both VA's residual income test and the ${pct(DTI_CEILINGS.va.max, 0)} ceiling this page assumes. This is the figure from which every higher income passes too: some between yours and it do not, because of a step in the tax estimate.`,
+      };
+    }
     return {
       annual: q.incomeToPassAnnual,
       note: `To pass VA's residual income test and stay at or under the ${pct(DTI_CEILINGS.va.max, 0)} ceiling this page assumes. VA's ${pct(q.dtiCeiling, 0)} figure is a guideline, and VA sets no hard limit.`,
@@ -270,8 +279,10 @@ export function recommend(
         : `over the 50% Fannie Mae's automated underwriting allows`;
     const failsBoth = residualFails && !paymentsReachIncome;
     because.push(
-      `${input.county} County, ${money(input.purchasePrice)}, and your income put you at ${pct(q.backEndDti)} ` +
-        `debt-to-income, ${test}.`
+      grossIncome > 0
+        ? `${input.county} County, ${money(input.purchasePrice)}, and your income put you at ${pct(q.backEndDti)} ` +
+            `debt-to-income, ${test}.`
+        : `${input.county} County, ${money(input.purchasePrice)}, and no income entered, so the payments cannot be met.`
     );
     conditions.push(
       `Income of ${money(q.incomeToPassAnnual)}/year instead of ${money(grossIncome)}, or less monthly debt, or a cheaper house.`

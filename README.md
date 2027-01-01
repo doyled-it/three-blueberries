@@ -34,7 +34,7 @@ that does not work, displayed underneath its own track record, on purpose.
 
 Everything follows the county you pick, including up to fifty years of that county's own
 price history. The sharpest thing it found: **the better a California county pays,
-the less affordable its housing** (r = +0.71, 2023 income data). The counties that
+the less affordable its housing** (r = +0.74, 2025 income data). The counties that
 pay the most are also the ones where a home costs the most multiples of income.
 This is a one-year comparison of 58 counties, not proof of cause.
 
@@ -88,6 +88,7 @@ npm run data:insurance     # California FAIR Plan by county, quarterly
 npm run data:history       # FHFA by county + Zillow anchors + Census income
 npm run data:fha-limits    # HUD's FHA county limits, 2026 and 2027, each December adds a year
 npm run data:fonts         # the two typefaces, so nothing loads from Google
+npm run data:signals       # FRED: income, supply, delinquency, unemployment, CPI, fallback mortgage rate
 npm run data:panel         # 20 metros, for the forecaster
 ```
 
@@ -98,6 +99,32 @@ Loan limits are kept for two years. The page picks the year from the visitor's o
 date (`lib/limit-year.ts`): 2026 limits through 31 December 2026, 2027 limits from
 1 January 2027, with no redeploy. After 2027 it keeps the 2027 limits and says newer
 limits may exist.
+
+### Refreshing the data
+
+Run these in order. Each one reads its primary source, and a run that cannot
+reconcile stops without writing.
+
+1. Edit the dated constants the sources need: `SAIPE_YEAR` in `scripts/fetch_history.py`
+   (Census publishes each December), and `AS_OF` and the two report URLs in
+   `scripts/fetch_fair_plan.py` (cfpnet.com, quarterly; the links are on its
+   Key Statistics and Data page).
+2. `npm run data:history && npm run data:signals && npm run data:insurance && npm run data:panel`
+3. `npm run train && npm run train:test`. The forecaster is rerun unchanged and scored
+   on the new quarters. If its results get worse, the page says so.
+4. `npm run build && npm test && npm run typecheck`. `tests/data-vintage.test.ts` pins the
+   period each series reaches, so it fails until you move the pins. Treat each failure
+   as a prompt to reread the sentence that depends on it.
+5. Check by hand what no script reads: the dated sources in `lib/instruments.ts`,
+   the AB 1482 caps (`lib/data/ca-rent-cap.ts`), and `asOf` in `lib/data/sources.ts`.
+
+Four of the forecaster's metros (Tampa, Washington, Atlanta, Cleveland) stop at 2024Q4:
+FHFA redrew those areas under new codes (45294, 47764, 12054, 17410). The panel has not
+adopted them, because a new boundary is a different series from the one the model was
+validated on. Change that as its own piece of work, not as part of a refresh.
+
+The year-dependent limits and tax tables have their own generators
+(`data:loan-limits`, `data:fha-limits`).
 
 See `CLAUDE.md` for the full design notes, the hard-won decisions, and the bugs
 that must never come back.

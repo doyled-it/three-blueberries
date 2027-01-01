@@ -17,9 +17,9 @@
 
 import { balanceAfter, monthlyPayment } from "./amortization.ts";
 import { MORTGAGE_DELINQUENCY } from "./data/signals.ts";
-import { DEFAULT_COUNTY, historyFor, yearsBetween, type CountyHistory, type HistoryRow } from "./data/history.ts";
+import { DEFAULT_COUNTY, HISTORY_FETCHED, historyFor, yearsBetween, type CountyHistory, type HistoryRow } from "./data/history.ts";
 import type { CaCounty } from "./data/ca-loan-limits.ts";
-import { LATEST_RATE_ESTIMATE, latestRateLabel, type LatestRate } from "./latest-rate.ts";
+import { LATEST_RATE_ESTIMATE, latestRateLabel, longDate, longMonth, recordPeriod, type LatestRate } from "./latest-rate.ts";
 import { evaluateScenario } from "./mortgage.ts";
 import { bridgeScenario, type MarketAssumptions } from "./scenario-bridge.ts";
 import { compareRentVsBuy } from "./rent-vs-buy.ts";
@@ -675,7 +675,7 @@ export function defaultCrashPreset(county: CaCounty = DEFAULT_COUNTY): CrashPres
  * numbers.
  */
 export function historicalContext(county: CaCounty = DEFAULT_COUNTY, latestRate?: LatestRate | null) {
-  const { rows, place } = historyFor(county);
+  const { rows, place, stepMonths } = historyFor(county);
   const drops = findDrawdowns(10, county);
   const worst = drops.reduce((a, b) => (b.depthPercent < a.depthPercent ? b : a), drops[0]!);
   const status = currentStatus(36, county);
@@ -700,13 +700,18 @@ export function historicalContext(county: CaCounty = DEFAULT_COUNTY, latestRate?
       : ` At ${latestRateLabel(latestRate!)}, ${LATEST_RATE_ESTIMATE}, the latest typical house would cost ` +
         `${money(atLatest)} a month, ${atLatest > dearestPayment.payment ? "above" : "below"} the record's dearest ` +
         `${money(dearestPayment.payment)}.`;
+  // Two quarters of one year are named as quarters; "2026 ... not 2026" says nothing.
+  const sameYear = dearestPrice.month.slice(0, 4) === dearestPayment.month.slice(0, 4);
+  const when = (month: string) => (sameYear ? recordPeriod(stepMonths, month) : month.slice(0, 4));
+  const decline = `And recessions that push prices down are also when the Fed has tended to cut rates.`;
   const priceNotPayment =
     dearestPrice.month === dearestPayment.month
-      ? `Price is not payment. The rate decides as much as the sticker does, and a decline that arrives with rate cuts is worth far less than the same decline at today's rate.`
-      : `Price is not payment. ${place}'s dearest time to BUY in the record was ${dearestPrice.month.slice(0, 4)} at ` +
-        `${money(dearestPrice.price)}, but its dearest time to OWN in the record was ${dearestPayment.month.slice(0, 4)}: the same ` +
+      ? `Price is not payment. The rate decides as much as the sticker does. ${place}'s dearest time both to buy and ` +
+        `to own in the record was ${recordPeriod(stepMonths, dearestPayment.month)}.${latestClause} ${decline}`
+      : `Price is not payment. ${place}'s dearest time to BUY in the record was ${when(dearestPrice.month)} at ` +
+        `${money(dearestPrice.price)}, but its dearest time to OWN in the record was ${when(dearestPayment.month)}: the same ` +
         `house at ${money(dearestPayment.price)} and ${(dearestPayment.rate * 100).toFixed(2)}%, not ` +
-        `${(dearestPrice.rate * 100).toFixed(2)}%.${latestClause} And recessions that push prices down are also when the Fed has tended to cut rates.`;
+        `${(dearestPrice.rate * 100).toFixed(2)}%.${latestClause} ${decline}`;
 
   const declineCaveat =
     drops.length === 1
@@ -731,4 +736,24 @@ export function historicalContext(county: CaCounty = DEFAULT_COUNTY, latestRate?
       "In California, buying lower is permanent: Prop 13 locks your assessed value to your price and caps its growth at 2% a year (or inflation, if lower), so a cheaper entry keeps paying you back for as long as you own.",
     ],
   };
+}
+
+/** The line above the price charts: how far the series runs, and when we looked. */
+export function dataThroughNote(county: CaCounty): string {
+  const { rows, stepMonths } = historyFor(county);
+  return (
+    `County price data here runs through ${recordPeriod(stepMonths, rows[rows.length - 1]![0])}, ` +
+    `the newest our source had when we last fetched it on ${longDate(HISTORY_FETCHED)}. Newer figures may differ.`
+  );
+}
+
+/** What the latest reading says about whether prices are falling. */
+export function fallingNote(
+  status: Pick<CurrentStatus, "consecutiveDeclines" | "percentOffRecentPeak" | "month">,
+): string {
+  const { consecutiveDeclines, percentOffRecentPeak, month } = status;
+  if (percentOffRecentPeak <= -10) return "That is already past the 10% this page counts as a decline.";
+  if (percentOffRecentPeak <= -1) return "Real, but small.";
+  if (consecutiveDeclines > 0) return "That is still a very small dip.";
+  return `Through ${longMonth(month)}, nothing was falling here.`;
 }

@@ -31,6 +31,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fredSeries } from "./fred.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(root, "data", "panel.json");
@@ -69,19 +70,6 @@ const NATIONAL = {
   cpi: "CPIAUCSL",
 };
 
-/** Fetch a FRED series as raw [YYYY-MM-DD, value] rows, missing values dropped. */
-async function fetchSeries(id) {
-  const res = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`);
-  if (!res.ok) throw new Error(`FRED returned ${res.status} for ${id}`);
-  return (await res.text())
-    .trim()
-    .split("\n")
-    .slice(1)
-    .map((l) => l.split(","))
-    .filter(([, v]) => v && v !== ".")
-    .map(([date, v]) => [date, Number(v)]);
-}
-
 /** "1975-10-01" -> "1975Q4". */
 function toQuarter(dateStr) {
   const year = dateStr.slice(0, 4);
@@ -111,13 +99,13 @@ console.log(`Fetching ${Object.keys(METROS).length} FHFA metros and ${Object.key
 
 const metroEntries = await Promise.all(
   Object.entries(METROS).map(async ([id, { name, code }]) => {
-    const raw = await fetchSeries(`ATNHPIUS${code}Q`);
+    const raw = await fredSeries(`ATNHPIUS${code}Q`);
     if (raw.length < 80) throw new Error(`${name} (${code}) returned only ${raw.length} quarters; refusing to write a thin panel`);
     return [id, { name, series: quarterlyMean(raw) }];
   })
 );
 const nationalEntries = await Promise.all(
-  Object.entries(NATIONAL).map(async ([key, id]) => [key, quarterlyMean(await fetchSeries(id))])
+  Object.entries(NATIONAL).map(async ([key, id]) => [key, quarterlyMean(await fredSeries(id))])
 );
 
 if (metroEntries.length !== Object.keys(METROS).length) {

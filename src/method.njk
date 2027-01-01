@@ -574,7 +574,7 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
       </mrow>
     </math>
     <dl class="symbols">
-      <dt>g</dt><dd>nominal wage growth, 3.51% from the California income series</dd>
+      <dt>g</dt><dd>nominal wage growth, 3.43% from the California income series</dd>
       <dt>g<sub>rent</sub></dt><dd>rent growth, which you set</dd>
     </dl>
     <p>
@@ -714,7 +714,7 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     </p>
     <p>
       Three rules for how the affordability panels read the record, all our own choices and not published
-      thresholds. First, every figure is dated. The county records end at their last data period (March 2026 for most
+      thresholds. First, every figure is dated. The county records end at their last data period ({{ figures.recordEnds }} for most
       counties), at that period's rate. Beside it each panel gives a second figure at the newest Freddie Mac weekly
       average, with its date, holding price and income at their last known values. That second figure is an
       estimate. It never uses the rate slider. Second, the opening of "Is this the worst time in history to buy?"
@@ -733,9 +733,9 @@ description: "The formulas behind the calculator, in full: the mortgage payment,
     <p>
       Measured against each county's <em>own</em> Census income, not the statewide figure, the correlation between
       what a county pays and how many years of that pay a house costs is
-      <math><mrow><mi>r</mi><mo>=</mo><mo>+</mo><mn>0.71</mn></mrow></math>; between pay and price outright it is
-      <math><mrow><mi>r</mi><mo>=</mo><mo>+</mo><mn>0.91</mn></mrow></math>. The better a county pays, the worse its
-      housing multiple. This is one year (2023 income data) across 58 counties, an association and not proof of
+      <math><mrow><mi>r</mi><mo>=</mo><mo>+</mo><mn>{{ figures.payVsMultiple }}</mn></mrow></math>; between pay and price outright it is
+      <math><mrow><mi>r</mi><mo>=</mo><mo>+</mo><mn>{{ figures.payVsPrice }}</mn></mrow></math>. The better a county pays, the worse its
+      housing multiple. This is one year ({{ figures.incomeYear }} income data) across 58 counties, an association and not proof of
       cause. Both are the same Pearson coefficient as above, computed at render time and pinned by tests.
       <a href="{{ site.repo.url }}/blob/main/lib/where-it-works.ts">where-it-works.ts</a>
     </p>

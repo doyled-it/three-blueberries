@@ -225,6 +225,46 @@ export function compareToCohort(input: CohortInput): CohortComparison | null {
   };
 }
 
+const dollars = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
+const signedDollars = (n: number) => `${Math.round(n) < 0 ? "-" : ""}${dollars(n)}`;
+
+/**
+ * The words around the comparison. Prices do not only rise: where the earlier
+ * buyer paid more than the house is worth today, every sentence that assumes a
+ * gain has to say the opposite.
+ */
+export function cohortCopy(c: CohortComparison, year: number) {
+  const years = c.yearsHeld.toFixed(0);
+  const rose = Math.round(c.equityGained) >= 0;
+
+  return {
+    totalValue: dollars(c.totalAdvantage),
+    totalUnit: Math.round(c.totalAdvantage) >= 0 ? "/month cheaper for them" : "/month dearer for them",
+    rateValue: signedDollars(c.rateAdvantage),
+    priceLabel: Math.round(c.priceAdvantage) >= 0 ? "From owing less" : "From owing more",
+    priceValue: signedDollars(c.priceAdvantage),
+    priceNote:
+      `The house cost ${dollars(c.equityGained)} ${rose ? "less" : "more"}, and they've spent ${years} years ` +
+      `paying it down.`,
+    prop13Value: signedDollars(c.prop13Advantage),
+    prop13Note:
+      Math.round(c.prop13Advantage) >= 0
+        ? `They're assessed at ${dollars(c.assessedValueNow)}, their ${year} price grown 2%/year. You'd be ` +
+          `assessed at ${dollars(c.yourAssessedValue)}. This gap keeps growing for as long as prices rise faster ` +
+          `than 2% a year.`
+        : `Their ${year} price grown 2%/year is ${dollars(c.assessedValueNow)}, above the ` +
+          `${dollars(c.yourAssessedValue)} you'd be assessed at. California's Proposition 8 allows a temporary ` +
+          `reduction when market value falls below that figure. This panel does not model it, so read their tax as ` +
+          `the most they would pay.`,
+    gainNote: rose
+      ? `After ${years} years they've captured ${dollars(c.equityGained)} in appreciation, which becomes the down ` +
+        `payment on the next house. This is how repeat buyers outbid you. The median repeat buyer is 62 and arrives ` +
+        `with equity, not salary.`
+      : `After ${years} years the house is worth ${dollars(c.equityGained)} less than they paid, so they have no ` +
+        `price gain to carry to the next one.`,
+  };
+}
+
 /**
  * The other half of the answer: household composition.
  *

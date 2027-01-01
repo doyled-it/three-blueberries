@@ -243,9 +243,13 @@ export function buyingPowerVerdict(
           `multiple rose ${(latest.yearsOfIncome / first.yearsOfIncome).toFixed(1)}-fold, using statewide median income.`
         : `In ${first.month.slice(0, 4)} the median California household could afford ` +
           `${first.purchasingRatio.toFixed(2)}x a typical ${place} house. In ${longMonth(latest.month)} it was ` +
-          `${latest.purchasingRatio.toFixed(2)}x, which is ${pct(-powerLost)} MORE. This is the part of ` +
-          `California a typical statewide income can still reach. Whether the people who live here earn that, and ` +
-          `whether you would want to, are the next two questions, below.`,
+          `${latest.purchasingRatio.toFixed(2)}x, which is ${pct(-powerLost)} MORE. ` +
+          (latest.purchasingRatio >= 1
+            ? `This is the part of California a typical statewide income can still reach. `
+            : `It is still short of a typical house, which takes 1.00x. `) +
+          `Whether the people who live here earn ` +
+          `${latest.purchasingRatio >= 1 ? "that" : "a statewide income"}, and whether you would want to live here, ` +
+          `are the next two questions, below.`,
     blueberries:
       powerLost > 0
         ? `As of ${longMonth(latest.month)} that house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income. In ` +

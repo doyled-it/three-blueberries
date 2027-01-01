@@ -29,29 +29,10 @@ import {
 } from "./data/signals.ts";
 import { DEFAULT_ANCHOR_PRICE, SPIKE_CAVEAT, findDrawdowns } from "./history.ts";
 import { AFFORDABILITY_EFFORT } from "./buying-power.ts";
-import { LATEST_RATE_ESTIMATE, latestRateLabel, ratePct, recordPeriod, type LatestRate } from "./latest-rate.ts";
+import { LATEST_RATE_ESTIMATE, latestRateLabel, ratePct, recordPeriod, longMonth, type LatestRate } from "./latest-rate.ts";
 
-const LONG_MONTHS = [
-  "",
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 
-/** "2023-12" is a database key. Anything a reader sees says "December 2023". */
-export function longMonth(month: string): string {
-  const [year, m] = month.split("-");
-  return LONG_MONTHS[Number(m)] ? `${LONG_MONTHS[Number(m)]} ${year}` : month;
-}
+export { longMonth };
 
 /** The month of the observation `asOf` would return, so a reading can say which month it is. */
 function asOfMonth(series: readonly SignalRow[], month: string): string | null {

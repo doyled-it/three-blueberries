@@ -151,18 +151,22 @@ export const INSTRUMENTS: Instrument[] = [
     gist: "The fuel is missing. 2008 needed households that couldn't pay; today most of them comfortably can.",
     what: "Household debt as a share of GDP, and mortgage delinquency.",
     rhyme:
-      "There isn't one, which is why it's here. The 2008 mechanism required over-levered households defaulting in volume. Household debt to GDP has been trending down toward early-2000s levels, and the Fed's May 2026 report says mortgage delinquency rates remained low, citing large home equity cushions and strong underwriting, though it notes some distress among FHA borrowers. Without forced sellers there is no cascade, and that is the case for this entry.",
+      "There isn't one, which is why it's here. The 2008 mechanism required over-levered households defaulting in volume. The Fed's November 2026 report puts household debt relative to GDP at levels not seen since the late 1990s, says delinquency on conventional mortgages remained near historical lows and most homeowners had significant equity, and says delinquency on FHA loans has been rising. Without forced sellers there is no cascade, and that is the case for this entry.",
     reading:
-      "The Fed's May 2026 Financial Stability Report calls vulnerabilities from business and household debt moderate, with total debt to GDP continuing to trend down to levels not seen since the early 2000s.",
+      "The Fed's November 2026 Financial Stability Report calls vulnerabilities from business and household debt moderate, with the household debt-to-GDP ratio continuing its long downward trend and standing below its historical median.",
     tripwire:
-      "Mortgage delinquency rising while unemployment stays low. That would mean the payment burden itself is breaking households, which the Fed's May 2026 report does not describe in aggregate.",
+      "Mortgage delinquency rising while unemployment stays low. That would mean the payment burden itself is breaking households. The Fed's November 2026 report sees rising delinquency on FHA loans, and says it does not seem to suggest a general deterioration in most households' balance sheets.",
     unknown:
       "Aggregates hide distribution. A healthy median balance sheet is perfectly compatible with severe stress in a leveraged minority, which is roughly what 2006 looked like in aggregate too.",
     level: "context",
     sources: [
       {
-        label: "Federal Reserve, Financial Stability Report, May 2026",
-        url: "https://www.federalreserve.gov/publications/2026-may-financial-stability-report-overview.htm",
+        label: "Federal Reserve, Financial Stability Report, November 2026, overview",
+        url: "https://www.federalreserve.gov/publications/2026-november-financial-stability-report-overview.htm",
+      },
+      {
+        label: "Federal Reserve, Financial Stability Report, November 2026, borrowing by businesses and households",
+        url: "https://www.federalreserve.gov/publications/2026-november-financial-stability-report-borrowing-by-businesses-and-households.htm",
       },
     ],
   },

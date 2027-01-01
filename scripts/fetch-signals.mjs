@@ -25,9 +25,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fredSeries } from "./fred.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(root, "lib", "data", "signals.ts");
+const RATE_OUT = path.join(root, "lib", "data", "rate-fallback.ts");
 
 const SERIES = {
   income: "MEHOINUSCAA646N",
@@ -37,17 +39,7 @@ const SERIES = {
   cpi: "CPIAUCSL",
 };
 
-async function fetchSeries(id) {
-  const res = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`);
-  if (!res.ok) throw new Error(`FRED returned ${res.status} for ${id}`);
-  return (await res.text())
-    .trim()
-    .split("\n")
-    .slice(1)
-    .map((line) => line.split(","))
-    .filter(([, v]) => v && v !== ".")
-    .map(([date, v]) => [date.slice(0, 7), Number(v)]);
-}
+const fetchSeries = async (id) => (await fredSeries(id)).map(([date, v]) => [date.slice(0, 7), v]);
 
 const [income, supply, delinquency, unemployment, cpi] = await Promise.all(
   [SERIES.income, SERIES.newHomeSupply, SERIES.delinquency, SERIES.caUnemployment, SERIES.cpi].map(fetchSeries)
@@ -109,6 +101,30 @@ export const SIGNALS_INCOME_LAST_YEAR = ${JSON.stringify(income[income.length - 
 `;
 
 await fs.writeFile(OUT, body, "utf8");
+
+// The rate shown when the live rate cannot be fetched: the form's starting value
+// and the worker's last resort. One dated value, written here so a refresh moves it.
+const [thirty, fifteen] = await Promise.all(["MORTGAGE30US", "MORTGAGE15US"].map(fredSeries));
+const latest30 = thirty.at(-1);
+const latest15 = fifteen.at(-1);
+if (latest30[0] !== latest15[0]) throw new Error(`30-year is ${latest30[0]}, 15-year is ${latest15[0]}`);
+const decimal = (pct) => Number((pct / 100).toFixed(4));
+await fs.writeFile(
+  RATE_OUT,
+  `// GENERATED FILE. Do not edit by hand.
+// Regenerate with: npm run data:signals
+//
+// Freddie Mac PMMS via FRED (MORTGAGE30US, MORTGAGE15US).
+
+export const RATE_FALLBACK = {
+  thirtyYear: ${decimal(latest30[1])},
+  fifteenYear: ${decimal(latest15[1])},
+  asOf: ${JSON.stringify(latest30[0])},
+} as const;
+`,
+  "utf8"
+);
+console.log(`Wrote rate-fallback.ts: ${latest30[1]}% and ${latest15[1]}% on ${latest30[0]}`);
 console.log(`Wrote signals.ts:`);
 console.log(`  income ${income.length} rows (to ${income[income.length - 1][0]})`);
 console.log(

@@ -5,6 +5,7 @@
  * call is for the current mortgage rate.
  */
 
+import { RATE_FALLBACK } from "../../lib/data/rate-fallback.ts";
 import { evaluateScenario } from "../../lib/mortgage.ts";
 import { maxAffordablePrice } from "../../lib/affordability.ts";
 import { CA_COUNTIES } from "../../lib/data/ca-loan-limits.ts";
@@ -27,6 +28,8 @@ import {
   waitingCardNotes,
   findDrawdowns,
   historicalContext,
+  dataThroughNote,
+  fallingNote,
 } from "../../lib/history.ts";
 import {
   compareToCohort,
@@ -35,6 +38,7 @@ import {
   latestCohortMonth,
   BEST_REFI,
   REFI_WINDOW,
+  cohortCopy,
 } from "../../lib/cohort.ts";
 import {
   crashSignals,
@@ -175,7 +179,7 @@ function readInput(): ScenarioInput {
     downPayment: { kind: "amount", value: num("downPaymentAmount", 0) },
     loanType,
     termYears: Number($<HTMLSelectElement>("termYears").value),
-    interestRate: num("interestRate", 6.66) / 100,
+    interestRate: num("interestRate", RATE_FALLBACK.thirtyYear * 100) / 100,
     rateIsUserSupplied: $<HTMLInputElement>("interestRate").dataset["touched"] === "1",
     creditScore: num("creditScore", 740),
     county: $<HTMLSelectElement>("county").value as CaCounty,
@@ -574,10 +578,12 @@ function renderCohort(input: ScenarioInput): void {
       ? ` at ${pct(c.rateThen)}, straight into the cheap-money window, so they never needed to refinance`
       : ` at ${pct(c.rateThen)}, after the ${REFI_WINDOW.from.slice(0, 4)}-${REFI_WINDOW.to.slice(0, 4)} refinance window had closed`;
 
+  const copy = cohortCopy(c, year);
+
   $("cohort").innerHTML = `
     <div class="stat stat--wide">
       <span class="stat__label">The same house, two entry points</span>
-      <span class="stat__value">${money(c.totalAdvantage)}<span class="stat__unit">/month cheaper for them</span></span>
+      <span class="stat__value">${copy.totalValue}<span class="stat__unit">${copy.totalUnit}</span></span>
       <span class="stat__note">
         They paid ${money(c.priceThen)} in ${year}${refiNote}.
         You'd pay ${money(c.yourPayment.total)}/mo for principal, interest and tax. They pay ${money(c.theirPayment.total)}.
@@ -585,27 +591,22 @@ function renderCohort(input: ScenarioInput): void {
     </div>
     <div class="stat">
       <span class="stat__label">From the interest rate</span>
-      <span class="stat__value">${money(c.rateAdvantage)}<span class="stat__unit">/mo</span></span>
+      <span class="stat__value">${copy.rateValue}<span class="stat__unit">/mo</span></span>
       <span class="stat__note">Their ${pct(c.effectiveRate)} against your ${pct(input.interestRate)} on the same loan size.</span>
     </div>
     <div class="stat">
-      <span class="stat__label">From owing less</span>
-      <span class="stat__value">${money(c.priceAdvantage)}<span class="stat__unit">/mo</span></span>
-      <span class="stat__note">
-        The house cost ${money(c.equityGained)} less, and they've spent ${c.yearsHeld.toFixed(0)} years paying it down.
-      </span>
+      <span class="stat__label">${copy.priceLabel}</span>
+      <span class="stat__value">${copy.priceValue}<span class="stat__unit">/mo</span></span>
+      <span class="stat__note">${copy.priceNote}</span>
     </div>
     <div class="stat">
       <span class="stat__label">From Prop 13</span>
-      <span class="stat__value">${money(c.prop13Advantage)}<span class="stat__unit">/mo</span></span>
-      <span class="stat__note">
-        They're assessed at ${money(c.assessedValueNow)}, their ${year} price grown 2%/year. You'd be assessed at
-        ${money(c.yourAssessedValue)}. This gap keeps growing for as long as prices rise faster than 2% a year.
-      </span>
+      <span class="stat__value">${copy.prop13Value}<span class="stat__unit">/mo</span></span>
+      <span class="stat__note">${copy.prop13Note}</span>
     </div>`;
 
   $("cohortNotes").innerHTML = [
-    `After ${c.yearsHeld.toFixed(0)} years they've captured ${money(c.equityGained)} in appreciation, which becomes the down payment on the next house. This is how repeat buyers outbid you. The median repeat buyer is 62 and arrives with equity, not salary.`,
+    copy.gainNote,
     `A second income raises what a household can borrow. In NAR's 2026 Profile of Home Buyers and Sellers, 47% of first-time buyers were married couples.`,
     `Prop 13 is why the gap persists. Their assessed value can rise at most 2% a year whatever the house is worth; yours resets to what you pay, the day you pay it.`,
   ]
@@ -658,9 +659,7 @@ function renderHistory(county: CaCounty, anchorPrice: number): void {
     return `${["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m)]} ${y}`;
   };
 
-  $("dataThrough").textContent =
-    `County price data here runs through ${recordPeriod(historyFor(county).stepMonths, status.month)}. ` +
-    `It has not been refreshed since, so newer figures may differ.`;
+  $("dataThrough").textContent = dataThroughNote(county);
 
   $("history").innerHTML = `
     <div class="chart-block">
@@ -730,11 +729,7 @@ function renderHistory(county: CaCounty, anchorPrice: number): void {
               : `${status.consecutiveDeclines} consecutive ${status.periodLabel} ${status.consecutiveDeclines === 1 ? "decline" : "declines"}`
           }
           through ${longMonth(status.month)}.
-          ${
-            status.percentOffRecentPeak > -1
-              ? `Through ${longMonth(status.month)}, nothing was falling here.`
-              : `Real, but small.`
-          }
+          ${fallingNote(status)}
           The ${worst.peakMonth.slice(0, 4)} crash fell ${Math.abs(worst.depthPercent).toFixed(0)}%.
         </span>
       </div>
@@ -1321,9 +1316,9 @@ function renderBuyingPower(county: CaCounty): void {
   // of the thesis.
   $("buyingPowerHeadline").className = `verdict ${v.powerLost > 0 ? "verdict--no" : "verdict--yes"}`;
 
-  // In 34 counties a median statewide income still clears the local price, so
+  // In 30 counties a median statewide income still clears the local price, so
   // the last affordable month is the current one. "The last time the math
-  // worked: March 2026" reads as an obituary for something that is still alive.
+  // worked: September 2026" reads as an obituary for something that is still alive.
   const stillWorks = v.lastAffordableMonth === v.latest.month;
 
   $("buyingPower").innerHTML = `
@@ -1361,7 +1356,7 @@ function renderBuyingPower(county: CaCounty): void {
 /**
  * The sharper version of the thesis, and the one the data actually supports.
  *
- * "Housing outran wages" is true in 24 counties and false in 34, which sounds
+ * "Housing outran wages" is true in 29 counties and false in 29, which sounds
  * like a weaker claim until you see WHICH counties. Affordability did not leave
  * California, it relocated to where the work is not, and the counties that pay
  * best are the least affordable of all.
