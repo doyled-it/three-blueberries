@@ -11,7 +11,7 @@ import { CA_COUNTIES } from "../lib/data/ca-loan-limits.ts";
 import { HISTORY_FETCHED } from "../lib/data/history.ts";
 import { currentStatus, fallingNote, findDrawdowns } from "../lib/history.ts";
 import { compareToCohort, cohortCopy, earliestCohortMonth, BEST_REFI } from "../lib/cohort.ts";
-import { buyingPowerVerdict } from "../lib/buying-power.ts";
+import { buyingPowerCaveat, buyingPowerVerdict } from "../lib/buying-power.ts";
 import { crashSignals } from "../lib/signals.ts";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -102,6 +102,11 @@ test("the income caveat does not claim a rise the series does not show", () => {
   const caveats = crashSignals("San Diego").caveats.join(" ");
   assert.doesNotMatch(caveats, /since incomes kept rising/);
   assert.match(caveats, /overstates the burden if incomes have risen since/);
+  for (const county of CA_COUNTIES) {
+    const note = buyingPowerCaveat(county);
+    assert.doesNotMatch(note, /since incomes kept rising/, county);
+    assert.match(note, /overstates the gap if incomes have risen since/i, county);
+  }
 });
 
 test("a retrieval stamp is the local day, so it cannot be later than the fetch", () => {

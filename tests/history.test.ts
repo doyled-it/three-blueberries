@@ -546,7 +546,7 @@ test("REGRESSION: the caveat states the direction of its own bias correctly", ()
   // so the gap comes out bigger than reality. The error survived from the first
   // commit and it flattered the argument the panel is making, which is the one
   // direction this project is not entitled to be wrong in.
-  assert.match(BUYING_POWER_CAVEAT, /OVERSTATES the gap/);
+  assert.match(BUYING_POWER_CAVEAT, /overstates the gap/i);
   assert.ok(!/understates the gap/i.test(BUYING_POWER_CAVEAT));
 
   // And prove the direction rather than trusting the sentence: a higher income

@@ -71,7 +71,7 @@ const incomeForYear = (year: string): number => {
   const exact = CA_MEDIAN_INCOME.find((r) => r[0].startsWith(year));
   if (exact) return exact[1];
   // Past the END of the series only. Holding income flat overstates the burden,
-  // because incomes kept rising. The caveat says so.
+  // if incomes have risen since. The caveat says so.
   return CA_MEDIAN_INCOME[CA_MEDIAN_INCOME.length - 1]![1];
 };
 
@@ -303,7 +303,7 @@ export function buyingPowerCaveat(county: CaCounty = DEFAULT_COUNTY): string {
     `income. The price line is the FHFA index anchored to Zillow's current typical value, so it reads in dollars. ` +
     `Only that line is anchored, so the anchor moves the GAP and every dollar figure with it; the percentage change ` +
     `does not. The record starts in ${startYear}. Income ends in ${SIGNALS_INCOME_LAST_YEAR}, held flat after that, ` +
-    `which OVERSTATES the gap since incomes kept rising. The affordable line uses a conventional rule of thumb: ` +
+    `which overstates the gap if incomes have risen since. The affordable line uses a conventional rule of thumb: ` +
     `${AFFORDABILITY_EFFORT * 100}% of income, ${ASSUMED_DOWN_PAYMENT * 100}% down, excluding tax, insurance and ` +
     `everything else. Lenders can allow a higher share of income, so it is not the most a lender would lend.`
   );
