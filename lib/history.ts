@@ -766,5 +766,5 @@ export function fallingNote(
   if (percentOffRecentPeak <= -10) return "That is already past the 10% this page counts as a decline.";
   if (percentOffRecentPeak <= -1) return "Real, but short of the 10% this page counts as a decline.";
   if (consecutiveDeclines > 0) return "That is still a very small dip.";
-  return `Through ${longMonth(month)}, nothing was falling here.`;
+  return `Through ${longMonth(month)}, this index was not falling.`;
 }

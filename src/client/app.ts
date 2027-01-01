@@ -721,7 +721,7 @@ function renderHistory(county: CaCounty, anchorPrice: number): void {
       </div>
       <div class="stat ${status.consecutiveDeclines >= 3 ? "stat--pass" : ""}">
         <span class="stat__label">Right now</span>
-        <span class="stat__value">${status.percentOffRecentPeak.toFixed(1)}%<span class="stat__unit"> off peak</span></span>
+        <span class="stat__value">${status.percentOffRecentPeak.toFixed(1)}%<span class="stat__unit"> off 3-year high</span></span>
         <span class="stat__note">
           ${
             status.consecutiveDeclines === 0

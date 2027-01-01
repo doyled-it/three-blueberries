@@ -55,8 +55,9 @@ export function countyScope(county: CaCounty): CountyScope {
       : "";
 
   const seam = spliceMonth
-    ? ` Readings before ${spliceMonth} are chain-linked from FHFA's older, coarser index, so treat the earliest ` +
-      `stretch as the shape of what happened, not a precise measurement.`
+    ? ` Readings from ${spliceMonth} are seasonally adjusted. Readings before ${spliceMonth} are chain-linked from ` +
+      `FHFA's older, coarser index, which is not adjusted, so treat the earliest stretch as the shape of what ` +
+      `happened, not a precise measurement.`
     : "";
 
   return { county, place, stepMonths, spliceMonth, note: resolution + staleness + seam };
