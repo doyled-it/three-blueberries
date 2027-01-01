@@ -1,7 +1,7 @@
 /**
  * The newest published mortgage rate, with its date.
  *
- * The county records end at their last data month (March 2026 for most
+ * The county records end at their last data month (September 2026 for most
  * counties), at that month's rate. The page opens on a newer rate. Wherever a
  * sentence says "now", it gives the record's own dated figure and, beside it, an
  * estimate at this rate with price and income held at their last known values.
@@ -60,5 +60,12 @@ export function recordPeriod(stepMonths: number, month: string): string {
   const name = MONTHS[Number(m) - 1];
   if (stepMonths >= 12) return `${year}`;
   if (stepMonths === 3 && name) return `the quarter ending ${name} ${year}`;
+  return name ? `${name} ${year}` : month;
+}
+
+/** "2023-12" is a database key. Anything a reader sees says "December 2023". */
+export function longMonth(month: string): string {
+  const [year, m] = month.split("-");
+  const name = MONTHS[Number(m) - 1];
   return name ? `${name} ${year}` : month;
 }

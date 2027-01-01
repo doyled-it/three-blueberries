@@ -21,6 +21,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { localDate } from "./local-date.mjs";
 
 /**
  * The national figures from each year's FHFA news release (one-unit,
@@ -164,7 +165,7 @@ for (const l of loaded) {
 
 const legacy = loaded.find((l) => l.year === LEGACY_BASELINE_YEAR);
 const yearList = loaded.map((l) => l.year).join(", ");
-const retrieved = new Date().toISOString().slice(0, 10);
+const retrieved = localDate();
 
 const body = `// GENERATED FILE. Do not edit by hand.
 // Regenerate with: npm run data:loan-limits

@@ -71,7 +71,7 @@ const incomeForYear = (year: string): number => {
   const exact = CA_MEDIAN_INCOME.find((r) => r[0].startsWith(year));
   if (exact) return exact[1];
   // Past the END of the series only. Holding income flat overstates the burden,
-  // because incomes kept rising. The caveat says so.
+  // if incomes have risen since. The caveat says so.
   return CA_MEDIAN_INCOME[CA_MEDIAN_INCOME.length - 1]![1];
 };
 
@@ -243,9 +243,16 @@ export function buyingPowerVerdict(
           `multiple rose ${(latest.yearsOfIncome / first.yearsOfIncome).toFixed(1)}-fold, using statewide median income.`
         : `In ${first.month.slice(0, 4)} the median California household could afford ` +
           `${first.purchasingRatio.toFixed(2)}x a typical ${place} house. In ${longMonth(latest.month)} it was ` +
-          `${latest.purchasingRatio.toFixed(2)}x, which is ${pct(-powerLost)} MORE. This is the part of ` +
-          `California a typical statewide income can still reach. Whether the people who live here earn that, and ` +
-          `whether you would want to, are the next two questions, below.`,
+          `${latest.purchasingRatio.toFixed(2)}x, which is ${pct(-powerLost)} MORE. ` +
+          (latest.purchasingRatio < 1
+            ? `It is still short of a typical house, which takes 1.00x. `
+            : atLatestRate && Number(atLatestRate.purchasingRatio.toFixed(2)) < 1
+              ? `That cleared a typical house, but at ${latestRateLabel(atLatestRate.rate)} the estimate is ` +
+                `${atLatestRate.purchasingRatio.toFixed(2)}x, short of the 1.00x one takes. `
+              : `This is the part of California a typical statewide income can still reach. `) +
+          `Whether the people who live here earn ` +
+          `${latest.purchasingRatio >= 1 ? "that" : "a statewide income"}, and whether you would want to live here, ` +
+          `are the next two questions, below.`,
     blueberries:
       powerLost > 0
         ? `As of ${longMonth(latest.month)} that house costs ${latest.yearsOfIncome.toFixed(1)} years of STATEWIDE median household income. In ` +
@@ -296,7 +303,7 @@ export function buyingPowerCaveat(county: CaCounty = DEFAULT_COUNTY): string {
     `income. The price line is the FHFA index anchored to Zillow's current typical value, so it reads in dollars. ` +
     `Only that line is anchored, so the anchor moves the GAP and every dollar figure with it; the percentage change ` +
     `does not. The record starts in ${startYear}. Income ends in ${SIGNALS_INCOME_LAST_YEAR}, held flat after that, ` +
-    `which OVERSTATES the gap since incomes kept rising. The affordable line uses a conventional rule of thumb: ` +
+    `which overstates the gap if incomes have risen since. The affordable line uses a conventional rule of thumb: ` +
     `${AFFORDABILITY_EFFORT * 100}% of income, ${ASSUMED_DOWN_PAYMENT * 100}% down, excluding tax, insurance and ` +
     `everything else. Lenders can allow a higher share of income, so it is not the most a lender would lend.`
   );

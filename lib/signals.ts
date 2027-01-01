@@ -29,29 +29,10 @@ import {
 } from "./data/signals.ts";
 import { DEFAULT_ANCHOR_PRICE, SPIKE_CAVEAT, findDrawdowns } from "./history.ts";
 import { AFFORDABILITY_EFFORT } from "./buying-power.ts";
-import { LATEST_RATE_ESTIMATE, latestRateLabel, ratePct, recordPeriod, type LatestRate } from "./latest-rate.ts";
+import { LATEST_RATE_ESTIMATE, latestRateLabel, ratePct, recordPeriod, longMonth, type LatestRate } from "./latest-rate.ts";
 
-const LONG_MONTHS = [
-  "",
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 
-/** "2023-12" is a database key. Anything a reader sees says "December 2023". */
-export function longMonth(month: string): string {
-  const [year, m] = month.split("-");
-  return LONG_MONTHS[Number(m)] ? `${LONG_MONTHS[Number(m)]} ${year}` : month;
-}
+export { longMonth };
 
 /** The month of the observation `asOf` would return, so a reading can say which month it is. */
 function asOfMonth(series: readonly SignalRow[], month: string): string | null {
@@ -365,7 +346,7 @@ export function crashSignals(
   const troughYear = TROUGH_2009.slice(0, 4);
 
   // How many declines this county actually has. "Both declines on record" is
-  // wrong in the 17 counties with one and the 16 with three.
+  // wrong in every county with one and every county with three.
   const declineCount = findDrawdowns(10, county).length;
   const declinePhrase =
     declineCount === 1
@@ -392,7 +373,7 @@ export function crashSignals(
       level: levelFor(shareBelow(series.map((p) => p.paymentToIncome), latest.paymentToIncome)),
       // "About what it cost at the 2006 peak" was hardcoded prose printed over
       // per-county numbers that contradicted it, and "both declines" is wrong in
-      // the 17 counties with one and the 16 with three.
+      // every county with one and every county with three.
       reading: (() => {
         const then = (at(PEAK_2006)?.paymentToIncome ?? 0) * 100;
         const versusPeak = (nowPct: number) => {
@@ -619,7 +600,7 @@ export function crashSignals(
       })(),
       "Supply and delinquency are national; unemployment and income are STATEWIDE California, not your county. Income is annual, ending " +
         SIGNALS_INCOME_LAST_YEAR +
-        ", carried forward after that, which OVERSTATES the burden since incomes kept rising.",
+        ", carried forward after that, which overstates the burden if incomes have risen since.",
       SPIKE_CAVEAT,
       "Every indicator here is backward-looking. Markets turn on what has not happened yet.",
     ],

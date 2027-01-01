@@ -249,7 +249,7 @@ when they were written and became false when the data underneath moved, mostly a
 county got its own history. The pattern is worth internalising because it will happen again:
 
 - **A number written into a string is a number nobody will ever update.** "The milder of the two
-  declines on record" (17 counties have one, 16 have three), "the 2008 crash was 42%" (24 counties
+  declines on record" (17 counties had one, 16 had three, at that audit), "the 2008 crash was 42%" (24 counties
   fell further), "74 months, twice as long as 2006-09" (San Diego's own figures are 63 and 1.6x),
   "n=449" (a monthly-series figure on a quarterly series). Every one of these is now derived.
 - **The tests pinned the wording, so they passed.** `assert.match(basis, /milder/i)` went green for
@@ -328,17 +328,17 @@ compound further ahead. A test pins that it is not monotonic.
 
 ### The sharpest claim on the site: `lib/where-it-works.ts`
 
-"Housing outran wages" is true in 24 counties and FALSE in 34. That sounds like it weakens the
+"Housing outran wages" is true in 29 counties and FALSE in 29. That sounds like it weakens the
 thesis until you see which counties are which: the ones where a median income still buys are
-Lassen, Modoc, Trinity, Siskiyou and Sierra. **Affordability did not leave California, it
+Lassen, Modoc, Trinity, Sierra and Tehama. **Affordability did not leave California, it
 relocated to where the work is not.**
 
 Measured against each county's OWN income (Census SAIPE, not the statewide figure):
 
-- pay vs housing multiple: **r = +0.71**. The better a county pays, the worse its multiple.
+- pay vs housing multiple: **r = +0.74**. The better a county pays, the worse its multiple.
 - pay vs home price: **r = +0.91**. Prices absorb pay almost completely.
-- ten best-paying counties: ~$120,000 income, ~10.6x housing
-- ten worst-paying: ~$59,000 income, ~5.7x housing
+- ten best-paying counties: ~$129,000 income, ~9.4x housing
+- ten worst-paying: ~$66,000 income, ~5.2x housing
 
 The raise does not get you in, it gets bid away. Every one of those figures is computed at
 render time, never written into prose, and pinned by tests.
@@ -436,6 +436,13 @@ Two related rules the bridge enforces:
 | FAIR Plan by county    | cfpnet.com quarterly ZIP reports     | `npm run data:insurance`, quarterly                  |
 | FHA county limits      | HUD CHUMS `cy<YEAR>-forward-limits`  | `npm run data:fha-limits`, annually each December   |
 | AB 1482 rent caps      | BLS regional CPI / DIR state CPI     | every May, effective each 1 August                   |
+| Price history, incomes | FHFA, Zillow, Census SAIPE, FRED     | `npm run data:history`; bump `SAIPE_YEAR` each December |
+| Signals, fallback rate | FRED                                 | `npm run data:signals`                               |
+| Forecaster panel       | FHFA metro index, FRED               | `npm run data:panel`, then `npm run train`           |
+
+The order to run these in, and what no script covers, is in `README.md` under "Refreshing the data".
+FRED is read through `scripts/fred.mjs`, which uses `curl`: in December 2026 it closed or stalled
+Node's own `fetch`.
 
 FHFA moves their CSV, so take the link from the landing page. `scripts/fetch-loan-limits.mjs` has
 `ANNOUNCED` (one entry per year) at the top and refuses to write the file if it doesn't find exactly

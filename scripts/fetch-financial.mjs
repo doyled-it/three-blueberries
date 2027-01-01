@@ -37,6 +37,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { localDate } from "./local-date.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(root, "data", "financial.json");
@@ -131,7 +132,7 @@ await fs.mkdir(path.dirname(OUT), { recursive: true });
 await fs.writeFile(
   OUT,
   JSON.stringify({
-    retrieved: new Date().toISOString().slice(0, 10),
+    retrieved: localDate(),
     scope: "UNITED STATES ONLY, see scripts/fetch-financial.mjs for why that matters",
     series: out,
   }),

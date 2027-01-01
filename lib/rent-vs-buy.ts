@@ -19,6 +19,7 @@
 
 import { balanceAfter, monthlyPayment } from "./amortization.ts";
 import { DEFAULT_COUNTY, historyFor, yearsBetween } from "./data/history.ts";
+import { recordPeriod } from "./latest-rate.ts";
 import { CA_MEDIAN_INCOME } from "./data/signals.ts";
 import type { CaCounty } from "./data/ca-loan-limits.ts";
 import type { TaxYear } from "./data/federal-tax.ts";
@@ -26,8 +27,8 @@ import { ownerTaxRelief, type FilingStatus } from "./data/income-tax.ts";
 
 /**
  * Long-run nominal growth in California median household income, derived from the
- * income series rather than guessed: $25,290 in 1984 to $100,600 in 2024 is
- * 3.51% a year. It sits right on top of the 3.5% default rent growth, which is
+ * income series rather than guessed: $25,290 in 1984 to $100,800 in 2025 is
+ * 3.43% a year. It sits right on top of the 3.5% default rent growth, which is
  * the whole reason the deposit race is a genuine race rather than a rout: when
  * rent and wages move together the saver treads water, and it is only when rent
  * pulls ahead that the ground moves.
@@ -1177,7 +1178,7 @@ export function assumptionSets(county: CaCounty = DEFAULT_COUNTY): AssumptionSet
       investmentReturn: SP500_DECADE.annualReturn,
       rentGrowth: 0.05,
       basis:
-        `Ten years each: ${county} housing to early 2026 at ${pct(decade)}, and the S&P 500 with dividends from ${SP500_DECADE.from} to ` +
+        `Ten years each: ${county} housing to ${recordPeriod(historyFor(county).stepMonths >= 12 ? 12 : 1, rows.at(-1)![0])} at ${pct(decade)}, and the S&P 500 with dividends from ${SP500_DECADE.from} to ` +
         `${SP500_DECADE.to} at about ${pct(SP500_DECADE.annualReturn)} (Damodaran, NYU Stern). ` +
         // Butte ran 0.7% over the last decade, so "a strong decade for housing"
         // was printed under a number that was nothing of the kind.

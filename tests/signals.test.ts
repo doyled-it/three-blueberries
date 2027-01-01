@@ -280,8 +280,9 @@ test("no county's summary draws a conclusion the panel cannot test", () => {
   }
 });
 
-// The income series ends in 2024; a county whose prices stop earlier uses that year's income.
-const incomeYear = (summary: string) => Math.min(2024, Number(/Valuation: payment-to-income was [\d.]+% in (?:the quarter ending \w+ )?(\d{4})/.exec(summary)![1]));
+// A county whose prices stop before the income series does uses that year's income.
+const LAST_INCOME_YEAR = Number(CA_MEDIAN_INCOME.at(-1)![0].slice(0, 4));
+const incomeYear = (summary: string) => Math.min(LAST_INCOME_YEAR, Number(/Valuation: payment-to-income was [\d.]+% in (?:the quarter ending \w+ )?(\d{4})/.exec(summary)![1]));
 
 test("every summary states the county's payment share, and judges it only above the site's threshold", () => {
   let above = 0;

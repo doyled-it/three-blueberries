@@ -50,6 +50,7 @@ import io
 import sys
 import urllib.request
 from collections import defaultdict
+import datetime as dt
 from pathlib import Path
 
 import openpyxl
@@ -64,8 +65,12 @@ CBSA_DELINEATION = (
     "https://www2.census.gov/programs-surveys/metro-micro/geographies/"
     "reference-files/2023/delineation-files/list1_2023.xlsx"
 )
-SAIPE = "https://www2.census.gov/programs-surveys/saipe/datasets/2023/2023-state-and-county/est23all.xls"
-SAIPE_YEAR = 2023
+# Census publishes the previous year's estimates each December. Bump the year; the URL follows it.
+SAIPE_YEAR = 2025
+SAIPE = (
+    f"https://www2.census.gov/programs-surveys/saipe/datasets/{SAIPE_YEAR}/"
+    f"{SAIPE_YEAR}-state-and-county/est{SAIPE_YEAR % 100:02d}all.xls"
+)
 
 ZHVI_COUNTY_SFR = (
     "https://files.zillowstatic.com/research/public_csvs/zhvi/"
@@ -196,21 +201,23 @@ def county_to_metro(available: set[str]) -> dict[str, str | None]:
     return mapping
 
 
-def anchors() -> dict[str, int]:
-    """Latest Zillow ZHVI single-family typical value, per county."""
+def anchors() -> tuple[str, dict[str, int]]:
+    """Latest Zillow ZHVI single-family typical value per county, and the month it is for."""
     text = fetch(ZHVI_COUNTY_SFR, "Zillow ZHVI county").decode("utf-8-sig")
     rows = list(csv.DictReader(io.StringIO(text)))
     months = [k for k in rows[0] if k and k[0].isdigit()]
 
+    # One month for all 58, so the page can name it. A county with no value in the
+    # newest month is a failed run, not a county quietly shown an older price.
+    newest = months[-1]
     out: dict[str, int] = {}
     for row in rows:
         if row.get("State") != "CA":
             continue
         county = str(row["RegionName"]).replace(" County", "").strip()
-        latest = next((row[m] for m in reversed(months) if row[m]), None)
-        if latest:
-            out[county] = round(float(latest))
-    return out
+        if row[newest]:
+            out[county] = round(float(row[newest]))
+    return newest[:7], out
 
 
 def county_income() -> dict[str, int]:
@@ -256,7 +263,7 @@ def main() -> None:
     metros = metro_series()
     counties = county_annual()
     mapping = county_to_metro(set(metros))
-    anchor = anchors()
+    anchor_month, anchor = anchors()
     income = county_income()
     weekly = rates()
 
@@ -385,6 +392,9 @@ def main() -> None:
     lines.append("};")
     lines.append("")
 
+    lines.append("/** The month the Zillow values below are for. */")
+    lines.append(f'export const COUNTY_ANCHOR_MONTH = "{anchor_month}";')
+    lines.append("")
     lines.append("/** Zillow ZHVI single-family typical value by county, the dollar anchor. */")
     lines.append("export const COUNTY_ANCHOR: Record<CaCounty, number> = {")
     for county in CA_COUNTIES:
@@ -423,7 +433,15 @@ def main() -> None:
     lines.append("")
     lines.append("/** The default the site opens on. */")
     lines.append('export const DEFAULT_COUNTY = "San Diego" as const;')
+    lines.append("")
+    lines.append("/** Some county series skip years, so a span comes from the dates, never from a row count. */")
+    lines.append("export function yearsBetween(from: string, to: string): number {")
+    lines.append("  const months = (m: string) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7));")
+    lines.append("  return (months(to) - months(from)) / 12;")
+    lines.append("}")
     lines.append(f'export const HISTORY_LATEST_MONTH = "{sd[-1][0]}";')
+    lines.append("/** The day these series were downloaded, which the page states next to them. */")
+    lines.append(f'export const HISTORY_FETCHED = "{dt.date.today().isoformat()}";')
     lines.append("")
 
     OUT.write_text("\n".join(lines), encoding="utf-8")

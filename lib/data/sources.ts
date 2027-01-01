@@ -434,10 +434,10 @@ export const SOURCES = {
     title: "Residential policy count and written premium by ZIP code, category and wildfire risk score",
     publisher: "California FAIR Plan Association",
     url: "https://www.cfpnet.com/key-statistics-data/",
-    asOf: "2026-06-30",
+    asOf: "2026-09-30",
     kind: "published",
     caveat:
-      "The insurer of last resort's own book, published quarterly, so it is exact rather than surveyed. It is NOT the price of a normal policy: FAIR Plan cover is fire-only and usually needs a separate DIC policy on top for everything a homeowners policy otherwise does, so the real cost of ending up here is higher than the premium alone. Aggregated to counties from 1,662 ZIP rows; the parse is reconciled against the totals printed in the source.",
+      "The insurer of last resort's own book, published quarterly, so it is exact rather than surveyed. It is NOT the price of a normal policy: FAIR Plan cover is fire-only and usually needs a separate DIC policy on top for everything a homeowners policy otherwise does, so the real cost of ending up here is higher than the premium alone. Aggregated to counties from 1,662 ZIP rows, plus two Yuba County ZIP codes that the September 2026 policy report counts in its total but does not print; the parse is reconciled against the totals printed in the source.",
   },
 
   "dof-e5": {
@@ -478,10 +478,10 @@ export const SOURCES = {
     title: "Small Area Income and Poverty Estimates: median household income by county",
     publisher: "U.S. Census Bureau",
     url: "https://www.census.gov/programs-surveys/saipe.html",
-    asOf: "2023",
+    asOf: "2025",
     kind: "published",
     caveat:
-      "What the households who actually live in a county earn, which is the only way to ask whether the people working somewhere can afford to live there. A statewide income measured against local prices answers a different question. A US government work, published annually with about a two-year lag.",
+      "What the households who actually live in a county earn, which is the only way to ask whether the people working somewhere can afford to live there. A statewide income measured against local prices answers a different question. A US government work, published annually with about a year's lag.",
   },
 
   "zillow-zhvi": {

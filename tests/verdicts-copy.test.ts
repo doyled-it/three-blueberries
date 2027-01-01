@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fallingNote } from "../lib/history.ts";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const app = read("src/client/app.ts");
@@ -40,7 +41,9 @@ test("I7 and I8: no commuter or causal claim, no unsourced buyer claim", () => {
 
 test("I1: the history panel dates 'nothing is falling'", () => {
   assert.doesNotMatch(app, /`Nothing is falling here yet\.`/);
-  assert.match(app, /nothing was falling here/);
+  assert.match(app, /fallingNote\(status\)/);
+  const note = fallingNote({ consecutiveDeclines: 0, percentOffRecentPeak: 0, month: "2026-09", openDecline: null });
+  assert.equal(note, "Through September 2026, this index was not falling.");
 });
 
 test("minor wording: lever, forecaster heading, calculators, rate ceiling", () => {

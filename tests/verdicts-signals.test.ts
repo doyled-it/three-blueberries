@@ -55,7 +55,7 @@ test("D: no county below the 50th percentile is told 'but close'", () => {
 
 test("E: with no live rate the answer still dates its figure and names its rate", () => {
   const v = worstTimeToBuy("San Diego");
-  assert.match(v.answer, /In the quarter ending March 2026, at an average rate of 6\.11%/);
+  assert.match(v.answer, /In the quarter ending September 2026, at an average rate of 6\.68%/);
   assert.doesNotMatch(v.answer, /\bToday\b/);
   assert.equal(v.atLatestRate, null);
 });
@@ -63,10 +63,10 @@ test("E: with no live rate the answer still dates its figure and names its rate"
 test("E: with a live rate both figures are given, the second dated and called an estimate", () => {
   const v = worstTimeToBuy("San Diego", undefined, LIVE);
   assert.ok(v.atLatestRate);
-  assert.match(v.answer, /In the quarter ending March 2026, at an average rate of 6\.11%/);
-  assert.match(v.answer, /58\.4%/);
+  assert.match(v.answer, /In the quarter ending September 2026, at an average rate of 6\.68%/);
+  assert.match(v.answer, /60\.8%/);
   assert.match(v.answer, /At 7\.21% \(Freddie Mac, December 24, 2026\)/);
-  assert.match(v.answer, /65\.5%/);
+  assert.match(v.answer, /64\.2%/);
   assert.match(v.answer, /last known values/);
   assert.match(v.answer, /estimate/);
   // The visitor's slider is not an input: the figure follows the rate passed in.
@@ -96,8 +96,8 @@ test("E: the signals reading and summary give both figures and no stretched verd
 test("E: San Diego at 7.21% is about level with its peak, and the page does not say 'less'", () => {
   const s = crashSignals("San Diego", undefined, LIVE);
   const pay = s.readings.find((r) => r.key === "paymentToIncome")!;
-  assert.match(pay.reading, /11% less than it cost at the 2005 peak/);
-  assert.match(pay.reading, /(About what it cost|1% less than it cost) at the 2005 peak/);
+  assert.match(pay.reading, /7% less than it cost at the 2005 peak/);
+  assert.match(pay.reading, /64\.2% of income, about what it cost at the 2005 peak/);
 });
 
 test("E: buying power names its month and rate, and gives the figure at the latest rate", () => {
@@ -105,7 +105,7 @@ test("E: buying power names its month and rate, and gives the figure at the late
   assert.match(v.blueberries, /buying power as in 1984/);
   assert.doesNotMatch(v.blueberries, /same price-to-income ratio/);
   assert.doesNotMatch(v.blueberries, /today's rate/);
-  assert.match(v.blueberries, /the quarter ending March 2026, at an average rate of 6\.11%/);
+  assert.match(v.blueberries, /the quarter ending September 2026, at an average rate of 6\.68%/);
   assert.ok(v.atLatestRate);
   assert.ok(v.atLatestRate!.purchasingRatio < v.latest.purchasingRatio);
   assert.match(v.blueberries, /7\.21%/);
@@ -117,12 +117,21 @@ test("E: the 1984 sentence restores buying power, not the price-to-income ratio"
 });
 
 test("E: the dearest-time-to-own line is checked against the latest rate", () => {
-  const ctx = historicalContext("San Diego", LIVE);
-  const line = ctx.caveats.find((c) => /dearest time to OWN/.test(c))!;
-  assert.ok(line, "the line is still there");
-  assert.match(line, /7\.21%/);
-  assert.match(line, /December 24, 2026/);
-  assert.doesNotMatch(line, /dearest time to OWN was 2025/);
+  // San Diego's dearest price and dearest payment are both the latest quarter;
+  // Los Angeles's fall in two quarters of one year. Both are checked.
+  for (const county of ["San Diego", "Los Angeles"] as const) {
+    const line = historicalContext(county, LIVE).caveats.find((c) => /Price is not payment/.test(c))!;
+    assert.match(line, /7\.21% \(Freddie Mac, December 24, 2026\)/, county);
+    assert.match(line, /(above|below) the record's dearest \$/, county);
+  }
+});
+
+test("E: the dearest-time line names quarters when two of them fall in one year", () => {
+  const line = historicalContext("Los Angeles", LIVE).caveats.find((c) => /Price is not payment/.test(c))!;
+  assert.match(line, /dearest time to BUY in the record was the quarter ending June 2026/);
+  assert.match(line, /dearest time to OWN in the record was the quarter ending September 2026/);
+  const same = historicalContext("San Diego", LIVE).caveats.find((c) => /Price is not payment/.test(c))!;
+  assert.match(same, /both to buy and to own in the record was the quarter ending September 2026/);
 });
 
 // --- F -------------------------------------------------------------------

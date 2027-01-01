@@ -12,6 +12,8 @@
  * shared across all visitors, long TTLs, and a stale-rather-than-fail posture.
  */
 
+import { RATE_FALLBACK } from "../lib/data/rate-fallback.ts";
+
 interface Env {
   ASSETS: Fetcher;
   CACHE: KVNamespace;
@@ -26,12 +28,6 @@ const RATES_TTL_SECONDS = 12 * 60 * 60;
  * cold. Always served with `stale: true` so the UI can say so out loud rather
  * than quietly showing an old number as current.
  */
-const RATE_FALLBACK = {
-  thirtyYear: 0.0666,
-  fifteenYear: 0.0604,
-  asOf: "2026-07-30",
-};
-
 interface RatesPayload {
   thirtyYear: number;
   fifteenYear: number | null;
